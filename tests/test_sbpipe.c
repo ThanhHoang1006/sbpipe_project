@@ -762,6 +762,8 @@ out:
 struct atomic_writer_arg {
 	int id;
 	pthread_barrier_t *open_barrier;
+	atomic_int *stop;
+	atomic_int *active_writers;
 };
 
 static void *atomic_writer_fn(void *arg)
@@ -769,21 +771,28 @@ static void *atomic_writer_fn(void *arg)
 	struct atomic_writer_arg *wa = arg;
 	int fd = open(DEV0, O_WRONLY);
 	char msg[64];
+	void *ret = NULL;
 
 	/* Sync with main thread before main drops hold_wfd, preventing premature EOF */
 	pthread_barrier_wait(wa->open_barrier);
 
-	if (fd < 0)
-		return (void *)-1;
+	if (fd < 0) {
+		ret = (void *)-1;
+		goto done;
+	}
 	memset(msg, 'A' + wa->id, sizeof(msg));
 	for (int i = 0; i < ATOMIC_MSGS; i++) {
+		if (atomic_load_explicit(wa->stop, memory_order_relaxed))
+			break;
 		if (write(fd, msg, sizeof(msg)) != (ssize_t)sizeof(msg)) {
-			close(fd);
-			return (void *)-1;
+			ret = (void *)-1;
+			break;
 		}
 	}
 	close(fd);
-	return NULL;
+done:
+	atomic_fetch_sub(wa->active_writers, 1);
+	return ret;
 }
 
 static int test_atomic_64b_no_interleave(void)
@@ -793,6 +802,8 @@ static int test_atomic_64b_no_interleave(void)
 	pthread_t tids[ATOMIC_WRITERS];
 	struct atomic_writer_arg wargs[ATOMIC_WRITERS];
 	pthread_barrier_t open_barrier;
+	atomic_int stop = 0;
+	atomic_int active_writers = 0;
 	int barrier_init = 0;
 	int spawned = 0;
 	int counts[ATOMIC_WRITERS] = { 0 };
@@ -808,8 +819,13 @@ static int test_atomic_64b_no_interleave(void)
 	for (int i = 0; i < ATOMIC_WRITERS; i++) {
 		wargs[i].id = i;
 		wargs[i].open_barrier = &open_barrier;
-		CHECK_COND(pthread_create(&tids[i], NULL, atomic_writer_fn, &wargs[i]) == 0,
-			   "spawn atomic writer");
+		wargs[i].stop = &stop;
+		wargs[i].active_writers = &active_writers;
+		atomic_fetch_add(&active_writers, 1);
+		if (pthread_create(&tids[i], NULL, atomic_writer_fn, &wargs[i]) != 0) {
+			atomic_fetch_sub(&active_writers, 1);
+			CHECK_COND(0, "spawn atomic writer");
+		}
 		spawned++;
 	}
 
@@ -847,14 +863,19 @@ static int test_atomic_64b_no_interleave(void)
 
 	rc = 0;
 out:
+	atomic_store(&stop, 1);
 	if (hold_wfd >= 0) {
 		if (barrier_init && spawned == ATOMIC_WRITERS)
 			pthread_barrier_wait(&open_barrier);
 		close(hold_wfd);
 	}
 	if (spawned > 0) {
-		if (rfd >= 0)
-			drain_fd(rfd);
+		/* Keep draining pipe until all blocked writers unblock, see stop=1, and exit */
+		while (atomic_load(&active_writers) > 0) {
+			if (rfd >= 0)
+				drain_fd(rfd);
+			usleep(1000);
+		}
 		for (int i = 0; i < spawned; i++)
 			pthread_join(tids[i], NULL);
 	}

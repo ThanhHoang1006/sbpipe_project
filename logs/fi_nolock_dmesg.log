@@ -1,2 +1,4 @@
-[65739.381132] sbpipe: loaded 2 devices (/dev/sbpipe0..1), capacity=4096 bytes
-[65751.025168] sbpipe: unloaded
+[ 2565.777159] sbpipe: loaded 2 devices (/dev/sbpipe0..1), capacity=4096 bytes
+[ 2567.943051] sbpipe: unloaded
+[ 2568.402121] sbpipe: loaded 2 devices (/dev/sbpipe0..1), capacity=4096 bytes
+[ 2585.314170] sbpipe: unloaded

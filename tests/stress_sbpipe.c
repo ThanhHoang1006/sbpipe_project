@@ -222,11 +222,31 @@ int main(int argc, char **argv) {
 
 	atomic_store(&g_stop, 1);
 
-	for (int i = 0; i < NUM_WRITERS; i++)
-		pthread_join(w_tids[i], NULL);
-	for (int i = 0; i < NUM_READERS; i++)
-		pthread_join(r_tids[i], NULL);
-	pthread_barrier_destroy(&g_writer_open_barrier);
+	struct timespec join_deadline;
+	clock_gettime(CLOCK_REALTIME, &join_deadline);
+	join_deadline.tv_sec += 3;
+
+	int hung = 0;
+	for (int i = 0; i < NUM_WRITERS; i++) {
+		int jret = pthread_timedjoin_np(w_tids[i], NULL, &join_deadline);
+		if (jret != 0) {
+			fprintf(stderr, "  [ERR] writer %d hung on shutdown (driver deadlock/lost wakeup, err=%d)\n",
+				i, jret);
+			atomic_fetch_add(&g_errors, 1);
+			hung = 1;
+		}
+	}
+	for (int i = 0; i < NUM_READERS; i++) {
+		int jret = pthread_timedjoin_np(r_tids[i], NULL, &join_deadline);
+		if (jret != 0) {
+			fprintf(stderr, "  [ERR] reader %d hung on shutdown (driver deadlock/lost EOF, err=%d)\n",
+				i, jret);
+			atomic_fetch_add(&g_errors, 1);
+			hung = 1;
+		}
+	}
+	if (!hung)
+		pthread_barrier_destroy(&g_writer_open_barrier);
 
 	clock_gettime(CLOCK_MONOTONIC, &t1);
 	double elapsed = (t1.tv_sec - t0.tv_sec) + (t1.tv_nsec - t0.tv_nsec) / 1e9;

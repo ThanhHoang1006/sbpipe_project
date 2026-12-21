@@ -10,9 +10,9 @@ sbpipe-project/
 │   ├── sbpipe.c                 # Mã nguồn kernel module sbpipe
 │   └── Makefile                 # Cross-compile ARM64 và deploy sang QEMU
 ├── tests/
-│   ├── test_sbpipe.c            # 11 test case chức năng và trường hợp biên
+│   ├── test_sbpipe.c            # 11 test case chức năng, trường hợp biên và --check-cap
 │   ├── stress_sbpipe.c          # Stress test 4 Writers + 4 Readers (mặc định 60s)
-│   ├── run_tests.sh             # Script tự động nạp/gỡ module, test và soi dmesg
+│   ├── run_tests.sh             # Script tự động kiểm tra capacity, nạp/gỡ module, test và soi dmesg
 │   └── Makefile                 # Cross-compile bộ test bằng aarch64-linux-gnu-gcc
 ├── logs/
 │   ├── sbpipe_test_60s.log      # Log nghiệm thu chính thức trên nhánh master
@@ -26,9 +26,11 @@ sbpipe-project/
 
 ## Nhánh Git và các mốc chính
 
-* `master`: Mã nguồn sạch đã đồng bộ tên `sbpipe`, bộ kiểm thử tự động, toàn bộ log và tài liệu:
+* `master`: Mã nguồn sạch đã đồng bộ tên `sbpipe`, bộ kiểm thử tự động mở rộng, toàn bộ log và tài liệu:
   * `1da7ae1` — Implement `sbpipe` character driver with mutex, wait queues, and poll.
   * `f4605b8` — Sync driver naming to `sbpipe`, add tests and clean 60s verification log.
+  * `7935a61` — Add README and fault-injection verification logs.
+  * `fa5e3c9` — Harden driver atomics/cleanup (`READ_ONCE`/`WRITE_ONCE`, `stream_open`, `mutex_destroy`) and expand test suite coverage.
 * `fault-injection`: Nhánh tách riêng lưu 2 kịch bản cố ý gây lỗi để đối chứng:
   * `8b5eb17` — Fault injection A: vô hiệu hóa khóa `mutex` để kích hoạt data race.
   * `d50ac38` — Fault injection B: giữ `spinlock` khi gọi `copy_to_user()` để kích hoạt `CONFIG_DEBUG_ATOMIC_SLEEP` và `lockdep`.
@@ -54,7 +56,7 @@ cd ~/sbpipe-project/driver && make deploy
 cd ~/sbpipe-project/tests && make deploy
 ```
 
-*(Các chương trình test được biên dịch với `-O2 -Wall -Wextra -Werror -pthread`.)*
+*(Có thể override `KDIR`, `ARCH`, `CROSS`, `CC` từ dòng lệnh `make`. Các chương trình test được biên dịch với `-O2 -Wall -Wextra -Werror -pthread`.)*
 
 ### 2. Chạy chu trình kiểm thử tự động (trên QEMU)
 
@@ -64,15 +66,15 @@ chmod +x ~/run_tests.sh
 ~/run_tests.sh 5
 
 # Chạy nghiệm thu chính thức 60 giây và lưu log
-~/run_tests.sh 60 | tee ~/sbpipe_test_60s.log
+~/run_tests.sh 60 2>&1 | tee ~/sbpipe_test_60s.log
 ```
 
 Script `run_tests.sh` thực hiện tuần tự:
-1. Xóa `dmesg` cũ và nạp `sbpipe.ko` với `capacity=4096`.
-2. Chạy 11 bài test chức năng và biên (`test_sbpipe`): FIFO wrap-around, `lseek()` trả `-ESPIPE`, EOF khi hết writer, blocking read/write wakeup, `O_NONBLOCK` trả `-EAGAIN`, ngắt tín hiệu `-ERESTARTSYS` → `EINTR`, con trỏ lỗi `-EFAULT` không mất dữ liệu, `poll()` (`POLLIN`/`POLLOUT`/`POLLHUP`), cách ly `/dev/sbpipe0` và `/dev/sbpipe1`, ghi nguyên tử `<= 64 byte`.
-3. Kiểm tra `rmmod` bị từ chối khi `/dev/sbpipe0` còn mở và gỡ sạch sau khi đóng hết file descriptor.
-4. Nạp lại module và chạy `stress_sbpipe` (4 Writers + 4 Readers) với gói 64 byte (`magic`, `writer_id`, `seq`, payload xác định, checksum FNV-1a 32-bit); đối chiếu số gói, tổng `seq` và XOR `seq` theo từng writer.
-5. Gỡ module và rà soát `dmesg` (không có `BUG:`/`WARNING:`/`Oops:`/`Call Trace:`/`lockdep`).
+1. Xóa `dmesg` cũ và kiểm tra tham số module `capacity`: từ chối `capacity=32` (`< 64`), kiểm chứng `capacity=256` trên cả 2 thiết bị (`test_sbpipe --check-cap 256`) và gỡ sạch, sau đó nạp mặc định không truyền tham số (`capacity=4096`).
+2. Chạy 11 bài test chức năng và biên (`test_sbpipe`): FIFO đọc từng phần & wrap-around, `lseek()` trả `-ESPIPE`, EOF khi hết writer, blocking read/EOF wakeup, blocking write (`<= 64B` atomic và `> 64B` non-atomic), `O_NONBLOCK` (`-EAGAIN` và partial write `> 64B`), ngắt tín hiệu `-ERESTARTSYS` → `EINTR` (cả `read`, `write 64B`, `write 512B`), con trỏ lỗi `-EFAULT` không làm đổi buffer, `poll()` non-blocking & blocking wakeup (`POLLIN`/`POLLOUT`/`POLLHUP`), cô lập `/dev/sbpipe0` và `/dev/sbpipe1`, ghi nguyên tử `<= 64 byte`.
+3. Kiểm tra `rmmod` bị từ chối khi `/dev/sbpipe0` còn mở và xác nhận sau khi đóng hết file descriptor không còn sót module, `/dev/sbpipe*`, `/sys/class/sbpipe_class` hay `/proc/devices`.
+4. Nạp lại module và chạy `stress_sbpipe` (4 Writers + 4 Readers) với gói 64 byte (`magic`, `writer_id`, `seq`, payload xác định, checksum FNV-1a 32-bit); đối chiếu số gói, tổng `seq`, XOR `seq` theo từng writer và phát hiện treo/deadlock khi kết thúc (`pthread_timedjoin_np`).
+5. Gỡ module sạch và rà soát `dmesg` (không có `BUG:`/`WARNING:`/`Oops:`/`Call Trace:`/`lockdep`).
 
 ### 3. Dọn file biên dịch
 
@@ -85,36 +87,37 @@ make -C ~/sbpipe-project/tests clean
 
 ### Bản driver sạch (`master` — `logs/sbpipe_test_60s.log`)
 
+* **Kiểm tra tham số `capacity`:** Từ chối `capacity=32` (`-EINVAL`); `capacity=256` đạt trên cả 2 thiết bị; nạp mặc định đạt `4096` byte.
 * **Functional & edge-case tests:** `11 PASSED, 0 FAILED`.
-* **Kiểm tra an toàn `rmmod`:** Chặn gỡ khi còn fd mở; gỡ thành công sau khi đóng hết fd.
+* **Kiểm tra an toàn `rmmod`:** Chặn gỡ khi còn fd mở; gỡ sạch không để lại `/dev/sbpipe*`, `/sys/class/sbpipe_class` hay `/proc/devices`.
 * **Stress test 60s (4 Writers + 4 Readers, gói 64 byte):**
 
 | Writer | TX (packets) | RX (packets) | `sum_ok` | `xor_ok` |
 | :--- | ---: | ---: | :---: | :---: |
-| Writer 0 | 817,589 | 817,589 | YES | YES |
-| Writer 1 | 820,162 | 820,162 | YES | YES |
-| Writer 2 | 815,444 | 815,444 | YES | YES |
-| Writer 3 | 815,285 | 815,285 | YES | YES |
-| **Tổng** | **3,268,480** | **3,268,480** | **YES** | **YES** |
+| Writer 0 | 536,926 | 536,926 | YES | YES |
+| Writer 1 | 538,939 | 538,939 | YES | YES |
+| Writer 2 | 534,769 | 534,769 | YES | YES |
+| Writer 3 | 517,084 | 517,084 | YES | YES |
+| **Tổng** | **2,127,718** | **2,127,718** | **YES** | **YES** |
 
-* **Dung lượng & thông lượng:** `199.49 MB` trong `60.08s` (`3.32 MB/s`), `errors=0`.
-* **Kernel `dmesg`:** Sạch (`0 BUG/WARNING/lockdep`), chỉ có thông điệp nạp/gỡ đồng bộ `sbpipe: loaded` và `sbpipe: unloaded`.
+* **Dung lượng & thông lượng:** `129.87 MB` trong `60.07s` (`2.16 MB/s`), `errors=0`.
+* **Kernel `dmesg`:** Sạch (`0 BUG/WARNING/lockdep`), chỉ có thông báo từ chối `capacity=32` dự kiến và các cặp thông điệp nạp/gỡ `sbpipe: loaded` / `sbpipe: unloaded`.
 
 ### Đối chứng Fault Injection (`fault-injection`)
 
 * **Kịch bản A — Vô hiệu hóa `mutex` (`8b5eb17`, `logs/fi_nolock_*.log`):**
-  * `test_sbpipe`: `10 PASSED, 1 FAILED` — lỗi ở bài #11 (`Atomic <=64B concurrent writes`, sai số gói mỗi writer; `errno=11` trên dòng báo lỗi là giá trị sót lại từ các bài `O_NONBLOCK` trước đó).
-  * `stress_sbpipe` (10s): `errors=166`, `40.33 MB` trong `10.11s` (`3.99 MB/s`), phát hiện lỗi hỏng/xen kẽ gói (`ret=-3`, sai checksum FNV-1a) và lệch số gói ở cả 4 writer:
+  * `test_sbpipe`: `10 PASSED, 1 FAILED` — lỗi ngay ở bài #11 (`Atomic <=64B concurrent writes`, báo `[FAIL] valid writer tag (line 847)` do hỏng/xen kẽ byte trong khung 64B).
+  * `stress_sbpipe` (10s): `errors=53` (gồm `49` gói hỏng/xen kẽ `ret=-1` / `ret=-3` sai magic & checksum FNV-1a, cộng `4` luồng reader bị treo khi kết thúc `err=110` / `ETIMEDOUT` do lost update trên `dev->writers--` làm mất EOF), `50.98 MB` trong `13.04s` (`3.91 MB/s`), và lệch số gói nghiêm trọng ở cả 4 writer:
 
 | Writer | TX (packets) | RX (packets) | Chênh lệch (RX − TX) | `sum_ok` | `xor_ok` |
 | :--- | ---: | ---: | ---: | :---: | :---: |
-| Writer 0 | 166,020 | 122,435 | −43,585 | NO | NO |
-| Writer 1 | 163,706 | 119,983 | −43,723 | NO | NO |
-| Writer 2 | 164,405 | 188,978 | +24,573 | NO | NO |
-| Writer 3 | 166,453 | 229,371 | +62,918 | NO | NO |
-| **Tổng** | **660,584** | **660,767** | **+183** | **NO** | **NO** |
+| Writer 0 | 124,934 | 256,956 | +132,022 | NO | NO |
+| Writer 1 | 128,342 | 154,134 | +25,792 | NO | NO |
+| Writer 2 | 128,498 | 306,959 | +178,461 | NO | NO |
+| Writer 3 | 128,353 | 117,286 | −11,067 | NO | NO |
+| **Tổng** | **510,127** | **835,335** | **+325,208** | **NO** | **NO** |
 
-  * `dmesg`: Không xuất hiện `Oops`/`WARNING`/`lockdep` — chứng minh chỉ kiểm tra `dmesg` là chưa đủ để phát hiện data race mà cần stress test kiểm tra toàn vẹn dữ liệu.
+  * `dmesg`: Không xuất hiện `Oops`/`WARNING`/`lockdep` — chứng minh chỉ kiểm tra `dmesg` là chưa đủ để phát hiện data race mà cần stress test kiểm tra toàn vẹn dữ liệu và kiểm soát deadlock.
 * **Kịch bản B — Giữ `spinlock` qua `copy_to_user()` (`d50ac38`, `logs/fi_spinlock_dmesg.log`, chạy sau reboot QEMU):**
   * `CONFIG_DEBUG_ATOMIC_SLEEP`: Báo `BUG: sleeping function called from invalid context at include/linux/uaccess.h:174` (`in_atomic(): 1`, `irqs_disabled(): 0`, `pid: 671`, `cat`) với call trace qua `__might_fault` → `sbpipe_read+0x1fc/0x34c [sbpipe]`.
   * `lockdep`: Báo `[ BUG: Invalid wait context ]` phát hiện cố giữ khóa ngủ `&mm->mmap_lock` (`{3:3}`) trong khi đang giữ `#0 (&dev->lock){+.+.}-{3:3}` và `#1 (fi_slock){+.+.}-{2:2}`.

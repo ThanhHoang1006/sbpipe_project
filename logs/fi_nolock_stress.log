@@ -1,18 +1,22 @@
-  [ERR #1] thread=2: corrupted/interleaved packet detected (ret=-1, errno=0)
-  [ERR #2] thread=0: corrupted/interleaved packet detected (ret=-1, errno=0)
-  [ERR #3] thread=1: corrupted/interleaved packet detected (ret=-3, errno=0)
-  [ERR #4] thread=2: corrupted/interleaved packet detected (ret=-3, errno=0)
-  [ERR #5] thread=3: corrupted/interleaved packet detected (ret=-3, errno=0)
-  [ERR #6] thread=1: corrupted/interleaved packet detected (ret=-3, errno=0)
-  [ERR #7] thread=2: corrupted/interleaved packet detected (ret=-3, errno=0)
-  [ERR #8] thread=0: corrupted/interleaved packet detected (ret=-3, errno=0)
-  [ERR #9] thread=2: corrupted/interleaved packet detected (ret=-3, errno=0)
-  [ERR #10] thread=1: corrupted/interleaved packet detected (ret=-3, errno=0)
 === sbpipe Stress Test: 4 Writers + 4 Readers on /dev/sbpipe0 for 10s ===
-  ... elapsed 10 / 10 s (errors so far: 166)
-  Writer 0: TX=166020, RX=122435, sum_ok=NO, xor_ok=NO
-  Writer 1: TX=163706, RX=119983, sum_ok=NO, xor_ok=NO
-  Writer 2: TX=164405, RX=188978, sum_ok=NO, xor_ok=NO
-  Writer 3: TX=166453, RX=229371, sum_ok=NO, xor_ok=NO
-=== Result: elapsed=10.11s, total_pkts=660767 (40.33 MB, 3.99 MB/s), errors=166 ===
+  [ERR #1] thread=1: corrupted/interleaved packet detected (ret=-1, errno=0)
+  [ERR #2] thread=3: corrupted/interleaved packet detected (ret=-3, errno=0)
+  [ERR #3] thread=3: corrupted/interleaved packet detected (ret=-3, errno=0)
+  [ERR #4] thread=3: corrupted/interleaved packet detected (ret=-3, errno=0)
+  [ERR #6] thread=1: corrupted/interleaved packet detected (ret=-3, errno=0)
+  [ERR #5] thread=0: corrupted/interleaved packet detected (ret=-3, errno=0)
+  [ERR #7] thread=3: corrupted/interleaved packet detected (ret=-3, errno=0)
+  [ERR #8] thread=3: corrupted/interleaved packet detected (ret=-3, errno=0)
+  [ERR #9] thread=3: corrupted/interleaved packet detected (ret=-3, errno=0)
+  [ERR #10] thread=2: corrupted/interleaved packet detected (ret=-3, errno=0)
+  ... elapsed 10 / 10 s (errors so far: 49)
+  [ERR] reader 0 hung on shutdown (driver deadlock/lost EOF, err=110)
+  [ERR] reader 1 hung on shutdown (driver deadlock/lost EOF, err=110)
+  [ERR] reader 2 hung on shutdown (driver deadlock/lost EOF, err=110)
+  [ERR] reader 3 hung on shutdown (driver deadlock/lost EOF, err=110)
+  Writer 0: TX=124934, RX=256956, sum_ok=NO, xor_ok=NO
+  Writer 1: TX=128342, RX=154134, sum_ok=NO, xor_ok=NO
+  Writer 2: TX=128498, RX=306959, sum_ok=NO, xor_ok=NO
+  Writer 3: TX=128353, RX=117286, sum_ok=NO, xor_ok=NO
+=== Result: elapsed=13.04s, total_pkts=835335 (50.98 MB, 3.91 MB/s), errors=53 ===
 [FAIL] Stress test detected integrity errors or packet mismatch!
