@@ -30,6 +30,7 @@ _Static_assert(sizeof(struct sb_packet) == PKT_SIZE, "sb_packet must be 64 bytes
 static const char *g_dev_path = "/dev/sbpipe0";
 static atomic_int g_stop = 0;
 static atomic_uint_fast64_t g_errors = 0;
+static pthread_barrier_t g_writer_open_barrier;
 
 struct writer_stats {
 	uint32_t id;
@@ -94,6 +95,9 @@ static void *writer_thread(void *arg) {
 	struct sb_packet pkt;
 	int fd = open(g_dev_path, O_WRONLY);
 
+	/* Ensure all writers have opened the pipe before main drops hold_wfd */
+	pthread_barrier_wait(&g_writer_open_barrier);
+
 	if (fd < 0) {
 		record_error("writer open failed", st->id, fd, errno);
 		return NULL;
@@ -154,6 +158,8 @@ static void *reader_thread(void *arg) {
 int main(int argc, char **argv) {
 	int duration_sec = 60;
 
+	setvbuf(stdout, NULL, _IOLBF, 0);
+
 	if (argc >= 2)
 		g_dev_path = argv[1];
 	if (argc >= 3)
@@ -179,6 +185,12 @@ int main(int argc, char **argv) {
 		return 1;
 	}
 
+	if (pthread_barrier_init(&g_writer_open_barrier, NULL, NUM_WRITERS + 1) != 0) {
+		perror("pthread_barrier_init");
+		close(hold_wfd);
+		return 1;
+	}
+
 	clock_gettime(CLOCK_MONOTONIC, &t0);
 
 	for (uint32_t i = 0; i < NUM_READERS; i++) {
@@ -197,8 +209,8 @@ int main(int argc, char **argv) {
 		}
 	}
 
-	/* Writers now hold their own fds; release startup barrier */
-	usleep(50000);
+	/* All writers now hold their own fds; release startup barrier deterministically */
+	pthread_barrier_wait(&g_writer_open_barrier);
 	close(hold_wfd);
 
 	for (int s = 1; s <= duration_sec; s++) {
@@ -214,6 +226,7 @@ int main(int argc, char **argv) {
 		pthread_join(w_tids[i], NULL);
 	for (int i = 0; i < NUM_READERS; i++)
 		pthread_join(r_tids[i], NULL);
+	pthread_barrier_destroy(&g_writer_open_barrier);
 
 	clock_gettime(CLOCK_MONOTONIC, &t1);
 	double elapsed = (t1.tv_sec - t0.tv_sec) + (t1.tv_nsec - t0.tv_nsec) / 1e9;

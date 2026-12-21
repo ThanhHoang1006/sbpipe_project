@@ -8,7 +8,6 @@
 #include <linux/slab.h>
 #include <linux/wait.h>
 #include <linux/poll.h>
-#include <linux/sched/signal.h>
 
 #define DRIVER_NAME "sbpipe"
 #define CLASS_NAME  "sbpipe_class"
@@ -39,7 +38,7 @@ static struct sbpipe_dev sbpipe_devs[SBPIPE_NUM_DEVS];
 static struct class *sbpipe_class;
 
 static inline size_t sbpipe_free_space(const struct sbpipe_dev *dev) {
-	return dev->cap - dev->len;
+	return dev->cap - READ_ONCE(dev->len);
 }
 
 static void sbpipe_ring_push(struct sbpipe_dev *dev, const u8 *src, size_t n) {
@@ -67,18 +66,22 @@ static void sbpipe_ring_consume(struct sbpipe_dev *dev, size_t n) {
 }
 
 static int sbpipe_open(struct inode *inode, struct file *filp) {
-	struct sbpipe_dev *dev;	
-	dev = container_of(inode->i_cdev, struct sbpipe_dev, cdev);
+	struct sbpipe_dev *dev = container_of(inode->i_cdev, struct sbpipe_dev, cdev);
+	int ret;
+
+	ret = stream_open(inode, filp);
+	if (ret)
+		return ret;
 
 	filp->private_data = dev;
 
-	if(filp->f_mode & FMODE_WRITE) {
-		if(mutex_lock_interruptible(&dev->lock))
+	if (filp->f_mode & FMODE_WRITE) {
+		if (mutex_lock_interruptible(&dev->lock))
 			return -ERESTARTSYS;
-		dev->writers++;
+		WRITE_ONCE(dev->writers, dev->writers + 1);
 		mutex_unlock(&dev->lock);
 	}
-	return stream_open(inode, filp);
+	return 0;
 }
 
 static int sbpipe_release(struct inode *inode, struct file *filp) {
@@ -87,14 +90,14 @@ static int sbpipe_release(struct inode *inode, struct file *filp) {
 
 	(void)inode;
 
-	if(filp->f_mode &  FMODE_WRITE) {
+	if (filp->f_mode & FMODE_WRITE) {
 		mutex_lock(&dev->lock);
-		if(dev->writers > 0)
-			dev->writers--;
+		if (dev->writers > 0)
+			WRITE_ONCE(dev->writers, dev->writers - 1);
 		no_writers = (dev->writers == 0);
 		mutex_unlock(&dev->lock);
 
-		if(no_writers)
+		if (no_writers)
 			wake_up_interruptible(&dev->read_wq);
 	}
 	return 0;
@@ -286,6 +289,7 @@ static int __init sbpipe_init(void) {
 		dev->cdev.owner = THIS_MODULE;
 		ret = cdev_add(&dev->cdev, devt, 1);
 		if(ret < 0) {
+			mutex_destroy(&dev->lock);
 			kfree(dev->buf);
 			goto err_cleanup_devs;
 		}
@@ -295,6 +299,7 @@ static int __init sbpipe_init(void) {
 		if(IS_ERR(dev->device)) {
 			ret = PTR_ERR(dev->device);
 			cdev_del(&dev->cdev);
+			mutex_destroy(&dev->lock);
 			kfree(dev->buf);
 			goto err_cleanup_devs;
 		}
@@ -308,6 +313,7 @@ err_cleanup_devs:
 
 		device_destroy(sbpipe_class, devt);
 		cdev_del(&sbpipe_devs[i].cdev);
+		mutex_destroy(&sbpipe_devs[i].lock);
 		kfree(sbpipe_devs[i].buf);
 	}
 	class_destroy(sbpipe_class);

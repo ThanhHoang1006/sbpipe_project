@@ -6,8 +6,34 @@ CAPACITY="${2:-4096}"
 KO_PATH="$HOME/sbpipe.ko"
 FAIL=0
 
+verify_unloaded_clean() {
+    local ok=1
+    if lsmod | grep -q '^sbpipe '; then
+        echo "  [FAIL] Module sbpipe still listed in lsmod!"
+        ok=0
+    fi
+    if [ -e /dev/sbpipe0 ] || [ -e /dev/sbpipe1 ]; then
+        echo "  [FAIL] Device node(s) /dev/sbpipe* still exist after rmmod!"
+        ok=0
+    fi
+    if [ -d /sys/class/sbpipe_class ]; then
+        echo "  [FAIL] /sys/class/sbpipe_class still exists after rmmod!"
+        ok=0
+    fi
+    if grep -qw 'sbpipe' /proc/devices; then
+        echo "  [FAIL] sbpipe major still registered in /proc/devices after rmmod!"
+        ok=0
+    fi
+
+    if [ "${ok}" -eq 1 ]; then
+        echo "  [PASS] Module unloaded cleanly (no /dev/sbpipe*, /sys/class/sbpipe_class, or /proc/devices leftovers)."
+        return 0
+    fi
+    return 1
+}
+
 echo "  sbpipe Automated Verification Suite"
-echo "  Kernel: $(uname -rm) | CPUs: $(nproc) | Stress: ${STRESS_SEC}s"
+echo "  Kernel: $(uname -rm) | CPUs: $(nproc) | Stress: ${STRESS_SEC}s | Capacity: ${CAPACITY}"
 
 # 0. Clean state & clear kernel ring buffer for pristine dmesg capture
 if lsmod | grep -q '^sbpipe '; then
@@ -15,19 +41,43 @@ if lsmod | grep -q '^sbpipe '; then
 fi
 sudo dmesg -C
 
-# 1. Load module
-echo "[STEP 1] Loading sbpipe.ko (capacity=${CAPACITY})..."
-sudo insmod "${KO_PATH}" capacity="${CAPACITY}"
+# 1. Verify capacity module parameter (invalid <64, custom 256, and default/target)
+echo "[STEP 1] Verifying module parameter capacity & loading sbpipe.ko..."
+if sudo insmod "${KO_PATH}" capacity=32 2>/dev/null; then
+    echo "  [FAIL] insmod unexpectedly accepted capacity=32 (< 64)!"
+    sudo rmmod sbpipe || true
+    FAIL=1
+else
+    echo "  [PASS] insmod correctly rejected capacity=32 (< 64)."
+fi
+
+sudo insmod "${KO_PATH}" capacity=256
+sudo chmod 666 /dev/sbpipe0 /dev/sbpipe1
+if ! "$HOME/test_sbpipe" --check-cap 256; then
+    FAIL=1
+fi
+sudo rmmod sbpipe
+if ! verify_unloaded_clean; then
+    FAIL=1
+fi
+
+if [ "${CAPACITY}" -eq 4096 ]; then
+    echo "  Loading sbpipe.ko with default capacity (no param -> expected 4096)..."
+    sudo insmod "${KO_PATH}"
+else
+    echo "  Loading sbpipe.ko with capacity=${CAPACITY}..."
+    sudo insmod "${KO_PATH}" capacity="${CAPACITY}"
+fi
 sudo chmod 666 /dev/sbpipe0 /dev/sbpipe1
 ls -l /dev/sbpipe0 /dev/sbpipe1
 
 # 2. Functional & edge-case tests
 echo "[STEP 2] Running functional & edge-case tests..."
-if ! "$HOME/test_sbpipe"; then
+if ! "$HOME/test_sbpipe" "${CAPACITY}"; then
     FAIL=1
 fi
 
-# 3. Verify rmmod refuses to unload while a file is open
+# 3. Verify rmmod refuses to unload while a file is open, and leaves nothing behind after close
 echo "[STEP 3] Verifying rmmod safety while file descriptor is open..."
 exec 3< /dev/sbpipe0
 if sudo rmmod sbpipe 2>/dev/null; then
@@ -39,7 +89,9 @@ fi
 exec 3<&-
 
 sudo rmmod sbpipe
-echo "  [PASS] rmmod succeeded after closing all file descriptors."
+if ! verify_unloaded_clean; then
+    FAIL=1
+fi
 
 # 4. Reload module and run multi-threaded stress test
 echo "[STEP 4] Reloading sbpipe.ko and running ${STRESS_SEC}s stress test (4R + 4W)..."
@@ -50,9 +102,12 @@ if ! "$HOME/stress_sbpipe" /dev/sbpipe0 "${STRESS_SEC}"; then
     FAIL=1
 fi
 
-# 5. Unload module cleanly
+# 5. Unload module cleanly and verify zero leftovers
 echo "[STEP 5] Unloading sbpipe.ko..."
 sudo rmmod sbpipe
+if ! verify_unloaded_clean; then
+    FAIL=1
+fi
 
 # 6. Inspect dmesg for kernel errors, lockdep warnings, atomic sleep bugs
 echo "[STEP 6] Inspecting kernel dmesg..."

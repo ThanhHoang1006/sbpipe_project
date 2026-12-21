@@ -1,7 +1,7 @@
 obj-m += sbpipe.o
-KDIR := $(HOME)/sbpipe-qemu/build-arm64
-ARCH := arm64
-CROSS := aarch64-linux-gnu-
+KDIR ?= $(HOME)/sbpipe-qemu/build-arm64
+ARCH ?= arm64
+CROSS ?= aarch64-linux-gnu-
 ccflags-y := -Wall -Werror
 
 all:
