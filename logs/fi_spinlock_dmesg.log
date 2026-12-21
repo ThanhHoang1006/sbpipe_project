@@ -1,0 +1,61 @@
+[  120.300346] sbpipe: loading out-of-tree module taints kernel.
+[  120.318754] sbpipe: loaded 2 devices (/dev/sbpipe0..1), capacity=4096 bytes
+[  121.053905] BUG: sleeping function called from invalid context at include/linux/uaccess.h:174
+[  121.054817] in_atomic(): 1, irqs_disabled(): 0, non_block: 0, pid: 671, name: cat
+[  121.055135] 2 locks held by cat/671:
+[  121.055199]  #0: ffffdcd1161e1568 (&dev->lock){+.+.}-{3:3}, at: sbpipe_read+0x98/0x34c [sbpipe]
+[  121.057099]  #1: ffffdcd1161e1018 (fi_slock){+.+.}-{2:2}, at: sbpipe_read+0x1ec/0x34c [sbpipe]
+[  121.057451] CPU: 0 PID: 671 Comm: cat Tainted: G           O      5.15.163 #1
+[  121.057557] Hardware name: linux,dummy-virt (DT)
+[  121.057723] Call trace:
+[  121.057783]  dump_backtrace+0x0/0x1d0
+[  121.058044]  show_stack+0x18/0x24
+[  121.058059]  dump_stack_lvl+0x88/0xb4
+[  121.058074]  dump_stack+0x18/0x34
+[  121.058085]  ___might_sleep+0x13c/0x210
+[  121.058100]  __might_sleep+0x50/0x90
+[  121.058112]  __might_fault+0x30/0x80
+[  121.058126]  sbpipe_read+0x1fc/0x34c [sbpipe]
+[  121.058147]  vfs_read+0xac/0x1c4
+[  121.058160]  ksys_read+0xf0/0x110
+[  121.058171]  __arm64_sys_read+0x1c/0x30
+[  121.058183]  invoke_syscall+0x48/0x114
+[  121.058195]  el0_svc_common.constprop.0+0x60/0x11c
+[  121.058208]  do_el0_svc+0x24/0xa0
+[  121.058220]  el0_svc+0x54/0xd4
+[  121.058233]  el0t_64_sync_handler+0x108/0x11c
+[  121.058246]  el0t_64_sync+0x1a0/0x1a4
+
+[  121.058493] =============================
+[  121.058582] [ BUG: Invalid wait context ]
+[  121.058685] 5.15.163 #1 Tainted: G        W  O     
+[  121.058852] -----------------------------
+[  121.058943] cat/671 is trying to lock:
+[  121.059030] ffff173bc54a6a18 (&mm->mmap_lock){++++}-{3:3}, at: __might_fault+0x38/0x80
+[  121.059366] other info that might help us debug this:
+[  121.059512] context-{4:4}
+[  121.059563] 2 locks held by cat/671:
+[  121.059624]  #0: ffffdcd1161e1568 (&dev->lock){+.+.}-{3:3}, at: sbpipe_read+0x98/0x34c [sbpipe]
+[  121.059913]  #1: ffffdcd1161e1018 (fi_slock){+.+.}-{2:2}, at: sbpipe_read+0x1ec/0x34c [sbpipe]
+[  121.060238] stack backtrace:
+[  121.060375] CPU: 0 PID: 671 Comm: cat Tainted: G        W  O      5.15.163 #1
+[  121.060679] Hardware name: linux,dummy-virt (DT)
+[  121.060839] Call trace:
+[  121.060923]  dump_backtrace+0x0/0x1d0
+[  121.061073]  show_stack+0x18/0x24
+[  121.061173]  dump_stack_lvl+0x88/0xb4
+[  121.061297]  dump_stack+0x18/0x34
+[  121.061410]  __lock_acquire+0x91c/0x2030
+[  121.061547]  lock_acquire+0x208/0x320
+[  121.061689]  __might_fault+0x5c/0x80
+[  121.061807]  sbpipe_read+0x1fc/0x34c [sbpipe]
+[  121.061961]  vfs_read+0xac/0x1c4
+[  121.062099]  ksys_read+0xf0/0x110
+[  121.062206]  __arm64_sys_read+0x1c/0x30
+[  121.062294]  invoke_syscall+0x48/0x114
+[  121.062385]  el0_svc_common.constprop.0+0x60/0x11c
+[  121.062492]  do_el0_svc+0x24/0xa0
+[  121.062566]  el0_svc+0x54/0xd4
+[  121.062642]  el0t_64_sync_handler+0x108/0x11c
+[  121.062736]  el0t_64_sync+0x1a0/0x1a4
+[  121.448966] sbpipe: unloaded
