@@ -1,0 +1,56 @@
+  sbpipe Automated Verification Suite
+  Kernel: 5.15.163 aarch64 | CPUs: 4 | Stress: 60s
+[STEP 1] Loading sbpipe.ko (capacity=4096)...
+crw-rw-rw- 1 root root 511, 0 Dec 21 15:24 /dev/sbpipe0
+crw-rw-rw- 1 root root 511, 1 Dec 21 15:24 /dev/sbpipe1
+[STEP 2] Running functional & edge-case tests...
+ sbpipe Functional & Edge_case test suite
+[TEST] 1. FIFO ordering & ring wrap-around ...
+[PASS] 1. FIFO ordering & ring wrap-around
+[TEST] 2. lseek() returns -ESPIPE ...
+[PASS] 2. lseek() returns -ESPIPE
+[TEST] 3. EOF when empty & no writers ...
+[PASS] 3. EOF when empty & no writers
+[TEST] 4. Blocking read wakeup & EOF wakeup ...
+[PASS] 4. Blocking read wakeup & EOF wakeup
+[TEST] 5. Blocking write on full buffer ...
+[PASS] 5. Blocking write on full buffer
+[TEST] 6. O_NONBLOCK returns -EAGAIN ...
+[PASS] 6. O_NONBLOCK returns -EAGAIN
+[TEST] 7. Signal interruption (-ERESTARTSYS -> EINTR) ...
+[PASS] 7. Signal interruption (-ERESTARTSYS -> EINTR)
+[TEST] 8. Invalid user pointer (-EFAULT) without data loss ...
+[PASS] 8. Invalid user pointer (-EFAULT) without data loss
+[TEST] 9. poll() readiness (POLLIN/POLLOUT/POLLHUP) ...
+[PASS] 9. poll() readiness (POLLIN/POLLOUT/POLLHUP)
+[TEST] 10. Two independent devices (/dev/sbpipe0 & 1) ...
+[PASS] 10. Two independent devices (/dev/sbpipe0 & 1)
+[TEST] 11. Atomic <=64B concurrent writes (no interleaving) ...
+[PASS] 11. Atomic <=64B concurrent writes (no interleaving)
+=== Summary: 11 PASSED, 0 FAILED ===
+[STEP 3] Verifying rmmod safety while file descriptor is open...
+  [PASS] rmmod correctly refused while /dev/sbpipe0 is open.
+  [PASS] rmmod succeeded after closing all file descriptors.
+[STEP 4] Reloading sbpipe.ko and running 60s stress test (4R + 4W)...
+=== sbpipe Stress Test: 4 Writers + 4 Readers on /dev/sbpipe0 for 60s ===
+  ... elapsed 10 / 60 s (errors so far: 0)
+  ... elapsed 20 / 60 s (errors so far: 0)
+  ... elapsed 30 / 60 s (errors so far: 0)
+  ... elapsed 40 / 60 s (errors so far: 0)
+  ... elapsed 50 / 60 s (errors so far: 0)
+  ... elapsed 60 / 60 s (errors so far: 0)
+  Writer 0: TX=817589, RX=817589, sum_ok=YES, xor_ok=YES
+  Writer 1: TX=820162, RX=820162, sum_ok=YES, xor_ok=YES
+  Writer 2: TX=815444, RX=815444, sum_ok=YES, xor_ok=YES
+  Writer 3: TX=815285, RX=815285, sum_ok=YES, xor_ok=YES
+=== Result: elapsed=60.08s, total_pkts=3268480 (199.49 MB, 3.32 MB/s), errors=0 ===
+[PASS] Stress test succeeded with 100% data integrity.
+[STEP 5] Unloading sbpipe.ko...
+[STEP 6] Inspecting kernel dmesg...
+[65609.659866] sbpipe: loaded 2 devices (/dev/sbpipe0..1), capacity=4096 bytes
+[65611.514982] sbpipe: unloaded
+[65611.884271] sbpipe: loaded 2 devices (/dev/sbpipe0..1), capacity=4096 bytes
+[65672.645638] sbpipe: unloaded
+  [PASS] Kernel dmesg is completely clean (0 BUG/WARNING/lockdep).
+============================================================
+  ALL TESTS PASSED SUCCESSFULLY

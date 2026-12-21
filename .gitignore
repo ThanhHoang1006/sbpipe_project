@@ -6,3 +6,6 @@
 *.symvers
 .*.cmd
 .tmp_versions/
+
+tests/test_sbpipe
+tests/stress_sbpipe

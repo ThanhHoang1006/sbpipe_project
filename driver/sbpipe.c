@@ -329,7 +329,7 @@ static void __exit sbpipe_exit(void) {
 	}
 	class_destroy(sbpipe_class);
 	unregister_chrdev_region(sbpipe_dev_num, SBPIPE_NUM_DEVS);
-	pr_info("simplebuf: unloaded\n");
+	pr_info("sbpipe: unloaded\n");
 }
 
 module_init(sbpipe_init);
