@@ -13,7 +13,6 @@
 #define CLASS_NAME  "sbpipe_class"
 #define SBPIPE_NUM_DEVS 2
 #define SBPIPE_ATOMIC_MAX 64
-#define SBPIPE_STAGE_SIZE 256
 
 static unsigned int capacity = 4096;
 module_param(capacity, uint, 0444);
@@ -50,14 +49,6 @@ static void sbpipe_ring_push(struct sbpipe_dev *dev, const u8 *src, size_t n) {
 
 	dev->tail = (dev->tail + n) % dev->cap;
 	WRITE_ONCE(dev->len, dev->len + n);
-}
-
-static void sbpipe_ring_peek(const struct sbpipe_dev *dev, u8 *dst, size_t n) {
-	size_t first = min(n, dev->cap - dev->head);
-
-	memcpy(dst, dev->buf + dev->head, first);
-	if(n > first)
-		memcpy(dst + first, dev->buf, n - first);
 }
 
 static void sbpipe_ring_consume(struct sbpipe_dev *dev, size_t n) {
@@ -105,76 +96,79 @@ static int sbpipe_release(struct inode *inode, struct file *filp) {
 
 static ssize_t sbpipe_read(struct file *filp, char __user *ubuf, size_t count, loff_t *ppos) {
 	struct sbpipe_dev *dev = filp->private_data;
-	u8 stage[SBPIPE_STAGE_SIZE];
-	size_t total_read = 0;
+	size_t to_read, first;
 
 	(void)ppos;
 
-	if(count == 0) return 0;
-	if(mutex_lock_interruptible(&dev->lock)) return -ERESTARTSYS;
+	if (count == 0)
+		return 0;
+	if (!access_ok(ubuf, count))
+		return -EFAULT;
+	if (mutex_lock_interruptible(&dev->lock))
+		return -ERESTARTSYS;
 
 	while (dev->len == 0) {
-		if(dev->writers == 0) {
+		if (dev->writers == 0) {
 			mutex_unlock(&dev->lock);
 			return 0;
 		}
-		if(filp->f_flags & O_NONBLOCK) {
+		if (filp->f_flags & O_NONBLOCK) {
 			mutex_unlock(&dev->lock);
 			return -EAGAIN;
 		}
 		mutex_unlock(&dev->lock);
 
-		if(wait_event_interruptible(dev->read_wq, READ_ONCE(dev->len) > 0 || READ_ONCE(dev->writers) == 0))
+		if (wait_event_interruptible(dev->read_wq,
+				READ_ONCE(dev->len) > 0 || READ_ONCE(dev->writers) == 0))
 			return -ERESTARTSYS;
 
-		if(mutex_lock_interruptible(&dev->lock))
+		if (mutex_lock_interruptible(&dev->lock))
 			return -ERESTARTSYS;
 	}
-	
-	while (total_read < count && dev->len > 0) {
-		size_t chunk = min3(count - total_read, dev->len, sizeof(stage));
 
-		sbpipe_ring_peek(dev,stage, chunk);
-		if(copy_to_user(ubuf + total_read, stage, chunk)) {
-			mutex_unlock(&dev->lock);
-			if(total_read > 0)
-				wake_up_interruptible(&dev->write_wq);
-			return total_read > 0 ? (ssize_t)total_read : -EFAULT;
-		}
-
-		sbpipe_ring_consume(dev, chunk);
-		total_read += chunk;
+	to_read = min(count, dev->len);
+	first = min(to_read, dev->cap - dev->head);
+	if (copy_to_user(ubuf, dev->buf + dev->head, first) ||
+	    (to_read > first && copy_to_user(ubuf + first, dev->buf, to_read - first))) {
+		mutex_unlock(&dev->lock);
+		return -EFAULT;
 	}
+
+	sbpipe_ring_consume(dev, to_read);
 	mutex_unlock(&dev->lock);
 
-	if(total_read > 0)
-		wake_up_interruptible(&dev->write_wq);
-	return (ssize_t)total_read;
+	wake_up_interruptible(&dev->write_wq);
+	return (ssize_t)to_read;
 }
 
 static ssize_t sbpipe_write(struct file *filp, const char __user *ubuf, size_t count, loff_t *ppos) {
 	struct sbpipe_dev *dev = filp->private_data;
-	u8 stage[SBPIPE_STAGE_SIZE];
-	size_t total_written = 0;
+	u8 stage[SBPIPE_ATOMIC_MAX];
+	size_t space, to_write, first;
 
 	(void)ppos;
 
-	if(count == 0) return 0;
-	if(count <= SBPIPE_ATOMIC_MAX) {
-		if(copy_from_user(stage, ubuf, count))
+	if (count == 0)
+		return 0;
+	if (!access_ok(ubuf, count))
+		return -EFAULT;
+
+	if (count <= SBPIPE_ATOMIC_MAX) {
+		if (copy_from_user(stage, ubuf, count))
 			return -EFAULT;
-		if(mutex_lock_interruptible(&dev->lock))
+		if (mutex_lock_interruptible(&dev->lock))
 			return -ERESTARTSYS;
 		while (sbpipe_free_space(dev) < count) {
-			if(filp->f_flags & O_NONBLOCK) {
+			if (filp->f_flags & O_NONBLOCK) {
 				mutex_unlock(&dev->lock);
 				return -EAGAIN;
 			}
 			mutex_unlock(&dev->lock);
 
-			if(wait_event_interruptible(dev->write_wq, sbpipe_free_space(dev) >= count))
+			if (wait_event_interruptible(dev->write_wq,
+					sbpipe_free_space(dev) >= count))
 				return -ERESTARTSYS;
-			if(mutex_lock_interruptible(&dev->lock))
+			if (mutex_lock_interruptible(&dev->lock))
 				return -ERESTARTSYS;
 		}
 		sbpipe_ring_push(dev, stage, count);
@@ -184,42 +178,36 @@ static ssize_t sbpipe_write(struct file *filp, const char __user *ubuf, size_t c
 		return (ssize_t)count;
 	}
 
-	while (total_written < count) {
-		size_t chunk = min(count - total_written, sizeof(stage));
-		size_t pushed = 0;
-
-		if(copy_from_user(stage, ubuf + total_written, chunk))
-			return total_written > 0 ? (ssize_t)total_written : -EFAULT;
-
-		while (pushed < chunk) {
-			size_t space, n;
-
-			if(mutex_lock_interruptible(&dev->lock))
-				return total_written > 0 ? (ssize_t)total_written : -ERESTARTSYS;
-			while (sbpipe_free_space(dev) == 0) {
-				if(filp->f_flags & O_NONBLOCK) {
-					mutex_unlock(&dev->lock);
-					return total_written > 0 ? (ssize_t)total_written : -EAGAIN;
-				}
-				mutex_unlock(&dev->lock);
-
-				if(wait_event_interruptible(dev->write_wq, sbpipe_free_space(dev) > 0))
-					return total_written > 0 ? (ssize_t)total_written : -ERESTARTSYS;
-
-				if(mutex_lock_interruptible(&dev->lock))
-					return total_written > 0 ? (ssize_t)total_written : -ERESTARTSYS;
-			}
-			space = sbpipe_free_space(dev);
-			n = min(chunk-pushed, space);
-			sbpipe_ring_push(dev,stage + pushed, n);
+	if (mutex_lock_interruptible(&dev->lock))
+		return -ERESTARTSYS;
+	while (sbpipe_free_space(dev) == 0) {
+		if (filp->f_flags & O_NONBLOCK) {
 			mutex_unlock(&dev->lock);
-
-			pushed += n;
-			total_written += n;
-			wake_up_interruptible(&dev->read_wq);
+			return -EAGAIN;
 		}
+		mutex_unlock(&dev->lock);
+
+		if (wait_event_interruptible(dev->write_wq, sbpipe_free_space(dev) > 0))
+			return -ERESTARTSYS;
+		if (mutex_lock_interruptible(&dev->lock))
+			return -ERESTARTSYS;
 	}
-	return (ssize_t)total_written;
+
+	space = sbpipe_free_space(dev);
+	to_write = min(count, space);
+	first = min(to_write, dev->cap - dev->tail);
+	if (copy_from_user(dev->buf + dev->tail, ubuf, first) ||
+	    (to_write > first && copy_from_user(dev->buf, ubuf + first, to_write - first))) {
+		mutex_unlock(&dev->lock);
+		return -EFAULT;
+	}
+
+	dev->tail = (dev->tail + to_write) % dev->cap;
+	WRITE_ONCE(dev->len, dev->len + to_write);
+	mutex_unlock(&dev->lock);
+
+	wake_up_interruptible(&dev->read_wq);
+	return (ssize_t)to_write;
 }
 	
 static __poll_t sbpipe_poll(struct file *filp, poll_table *wait) {

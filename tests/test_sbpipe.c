@@ -9,7 +9,9 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <sys/mman.h>
 #include <sys/types.h>
+#include <time.h>
 #include <unistd.h>
 
 #define DEV0 "/dev/sbpipe0"
@@ -46,6 +48,28 @@ static void run_case(const char *name, int (*fn)(void))
 		printf("[FAIL] %s\n", name);
 		g_fail++;
 	}
+}
+
+static int join_with_timeout(pthread_t tid, void **retval, int timeout_sec)
+{
+	struct timespec ts;
+
+	clock_gettime(CLOCK_REALTIME, &ts);
+	ts.tv_sec += timeout_sec;
+	return pthread_timedjoin_np(tid, retval, &ts);
+}
+
+static int __attribute__((noinline)) read_exact(int fd, unsigned char *dst, size_t len)
+{
+	size_t got = 0;
+
+	while (got < len) {
+		ssize_t rn = read(fd, dst + got, len - got);
+		if (rn <= 0)
+			return -1;
+		got += (size_t)rn;
+	}
+	return 0;
 }
 
 static void drain_fd(int fd)
@@ -137,21 +161,20 @@ static int test_fifo_and_wrap(void)
 	CHECK_SYS(read(rfd, rbuf, 10) == 6, "read remaining 6B");
 	CHECK_COND(memcmp(rbuf, "EFGHIJ", 6) == 0, "remaining 6B match");
 
-	/* 20 rounds x 500B = 10,000B forces multiple wrap-arounds across 4096B ring */
+	/* 20 rounds of unaligned chunks (> 2x capacity) force repeated ring wrap-arounds */
+	size_t chunk_sz = g_expected_cap >= 500 ? 500 : ((g_expected_cap * 3) / 5);
+	if (chunk_sz < 40)
+		chunk_sz = 40;
+	if (chunk_sz > sizeof(rbuf))
+		chunk_sz = sizeof(rbuf);
 	for (int round = 0; round < 20; round++) {
-		for (size_t i = 0; i < sizeof(wbuf); i++)
+		for (size_t i = 0; i < chunk_sz; i++)
 			wbuf[i] = (unsigned char)((round * 37 + i) & 0xFF);
 
-		ssize_t wn = write(wfd, wbuf, sizeof(wbuf));
-		CHECK_SYS(wn == (ssize_t)sizeof(wbuf), "write 500B");
-
-		size_t got = 0;
-		while (got < sizeof(rbuf)) {
-			ssize_t rn = read(rfd, rbuf + got, sizeof(rbuf) - got);
-			CHECK_SYS(rn > 0, "read chunk");
-			got += (size_t)rn;
-		}
-		CHECK_COND(memcmp(wbuf, rbuf, sizeof(wbuf)) == 0, "FIFO data match");
+		ssize_t wn = write(wfd, wbuf, chunk_sz);
+		CHECK_SYS(wn == (ssize_t)chunk_sz, "write wrap chunk");
+		CHECK_SYS(read_exact(rfd, rbuf, chunk_sz) == 0, "read chunk");
+		CHECK_COND(memcmp(wbuf, rbuf, chunk_sz) == 0, "FIFO data match");
 	}
 
 	rc = 0;
@@ -258,7 +281,7 @@ static int test_blocking_read(void)
 	CHECK_COND(atomic_load(&arg.done) == 0, "reader is blocked on empty pipe");
 
 	CHECK_SYS(write(wfd, "WAKE", 4) == 4, "write WAKE");
-	pthread_join(tid, NULL);
+	CHECK_COND(join_with_timeout(tid, NULL, 3) == 0, "reader join timeout");
 	spawned = 0;
 	CHECK_COND(arg.ret == 4 && memcmp(arg.buf, "WAKE", 4) == 0, "reader unblocked with WAKE");
 
@@ -271,7 +294,7 @@ static int test_blocking_read(void)
 
 	close(wfd);
 	wfd = -1;
-	pthread_join(tid, NULL);
+	CHECK_COND(join_with_timeout(tid, NULL, 3) == 0, "reader 2 join timeout");
 	spawned = 0;
 	CHECK_COND(arg.ret == 0, "reader 2 unblocked with EOF (0)");
 
@@ -280,7 +303,7 @@ out:
 	if (wfd >= 0)
 		close(wfd);
 	if (spawned)
-		pthread_join(tid, NULL);
+		join_with_timeout(tid, NULL, 2);
 	if (rfd >= 0) {
 		drain_fd(rfd);
 		close(rfd);
@@ -337,57 +360,67 @@ static int test_blocking_write(void)
 	CHECK_COND(atomic_load(&arg.done) == 0, "atomic 64B writer still blocked with only 32B free");
 
 	CHECK_SYS(read(rfd, tmp, 32) == 32, "free another 32B (total 64B free)");
-	pthread_join(tid, NULL);
+	CHECK_COND(join_with_timeout(tid, NULL, 3) == 0, "atomic writer join timeout");
 	spawned = 0;
 	CHECK_COND(arg.ret == 64, "atomic writer unblocked and wrote 64B");
 
-	/* Part B: non-atomic 512B (>64B) write sleeps on full buffer and completes across multiple reads */
+	/*
+	 * Part B: non-atomic >64B write sleeps ONLY when buffer is full; once space > 0,
+	 * it stores as many bytes as fit and returns immediately with the stored byte count.
+	 */
+	size_t big_len = g_expected_cap >= 512 ? 512 : g_expected_cap;
+	if (big_len > sizeof(tmp))
+		big_len = sizeof(tmp);
+	size_t first_free = big_len >= 512 ? 200 : (big_len / 2);
+	size_t second_free = big_len >= 512 ? 120 : (big_len / 4);
+	size_t rem_len = big_len - first_free - second_free;
+
 	drain_fd(rfd);
 	CHECK_SYS(fill_nonblock(wfd_nb, 'F') == (ssize_t)g_expected_cap, "refill pipe for >64B test");
 
 	arg.fd = wfd;
-	arg.len = 512;
-	for (size_t i = 0; i < 512; i++)
+	arg.len = big_len;
+	for (size_t i = 0; i < big_len; i++)
 		arg.buf[i] = (unsigned char)(i & 0xFF);
 	atomic_store(&arg.done, 0);
-	CHECK_COND(pthread_create(&tid, NULL, block_writer_thread, &arg) == 0, "spawn 512B writer");
+	CHECK_COND(pthread_create(&tid, NULL, block_writer_thread, &arg) == 0, "spawn >64B writer");
 	spawned = 1;
 	usleep(100000);
-	CHECK_COND(atomic_load(&arg.done) == 0, "512B writer blocked on full pipe");
+	CHECK_COND(atomic_load(&arg.done) == 0, ">64B writer blocked on full pipe");
 
-	/* Free 256B -> writer pushes first 256B and continues sleeping for remaining 256B */
-	CHECK_SYS(read(rfd, tmp, 256) == 256, "read first 256B");
-	usleep(100000);
-	CHECK_COND(atomic_load(&arg.done) == 0, "512B writer still waiting for remaining 256B");
-
-	/* Free another 256B -> writer completes all 512B */
-	CHECK_SYS(read(rfd, tmp, 256) == 256, "read second 256B");
-	pthread_join(tid, NULL);
+	/* Free first_free bytes -> writer wakes up, stores first_free bytes, and returns immediately */
+	CHECK_SYS(read(rfd, tmp, first_free) == (ssize_t)first_free, "read first_free bytes");
+	CHECK_COND(join_with_timeout(tid, NULL, 3) == 0, ">64B writer join timeout after partial space");
 	spawned = 0;
-	CHECK_COND(arg.ret == 512, "512B writer completed full write");
+	CHECK_COND(arg.ret == (ssize_t)first_free, ">64B writer stored available space and returned immediately");
 
-	/* Drain old 'F' filler bytes, then verify the 512B payload matches exactly */
-	size_t skip = g_expected_cap - 512;
+	/* When buffer already has partial space (second_free < remaining), blocking >64B write returns second_free immediately */
+	CHECK_SYS(read(rfd, tmp, second_free) == (ssize_t)second_free, "free second_free bytes");
+	ssize_t wn2 = write(wfd, arg.buf + first_free, big_len - first_free);
+	CHECK_SYS(wn2 == (ssize_t)second_free, "blocking >64B write with partial space returns available space immediately");
+
+	/* Free enough space for the rest and write remaining bytes */
+	CHECK_SYS(read(rfd, tmp, rem_len) == (ssize_t)rem_len, "free space for remaining bytes");
+	ssize_t wn3 = write(wfd, arg.buf + first_free + second_free, rem_len);
+	CHECK_SYS(wn3 == (ssize_t)rem_len, "write remaining payload bytes");
+
+	/* Drain remaining old 'F' filler bytes, then verify all big_len payload bytes match 100% */
+	size_t skip = g_expected_cap - big_len;
 	while (skip > 0) {
 		size_t chunk = skip < sizeof(tmp) ? skip : sizeof(tmp);
 		ssize_t rn = read(rfd, tmp, chunk);
 		CHECK_SYS(rn > 0, "skip filler bytes");
 		skip -= (size_t)rn;
 	}
-	size_t got = 0;
-	while (got < 512) {
-		ssize_t rn = read(rfd, tmp + got, 512 - got);
-		CHECK_SYS(rn > 0, "read back 512B payload");
-		got += (size_t)rn;
-	}
-	CHECK_COND(memcmp(tmp, arg.buf, 512) == 0, "512B payload integrity match");
+	CHECK_SYS(read_exact(rfd, tmp, big_len) == 0, "read back >64B payload");
+	CHECK_COND(memcmp(tmp, arg.buf, big_len) == 0, ">64B payload integrity match");
 
 	rc = 0;
 out:
 	if (spawned) {
 		if (rfd >= 0)
 			drain_fd(rfd);
-		pthread_join(tid, NULL);
+		join_with_timeout(tid, NULL, 2);
 	}
 	if (rfd >= 0) {
 		drain_fd(rfd);
@@ -480,7 +513,7 @@ static int test_signal_interrupt(void)
 	spawned = 1;
 	usleep(100000);
 	CHECK_COND(pthread_kill(tid, SIGUSR1) == 0, "send SIGUSR1 to reader");
-	pthread_join(tid, NULL);
+	CHECK_COND(join_with_timeout(tid, NULL, 3) == 0, "reader signal join timeout");
 	spawned = 0;
 	CHECK_COND(rarg.ret == -1 && rarg.err == EINTR, "blocked read interrupted with EINTR");
 
@@ -494,26 +527,28 @@ static int test_signal_interrupt(void)
 	spawned = 1;
 	usleep(100000);
 	CHECK_COND(pthread_kill(tid, SIGUSR1) == 0, "send SIGUSR1 to 64B writer");
-	pthread_join(tid, NULL);
+	CHECK_COND(join_with_timeout(tid, NULL, 3) == 0, "64B writer signal join timeout");
 	spawned = 0;
 	CHECK_COND(warg.ret == -1 && warg.err == EINTR, "blocked 64B write interrupted with EINTR");
 
-	/* Part C: Interrupt blocked non-atomic 512B (>64B) write */
-	warg.len = 512;
+	/* Part C: Interrupt blocked non-atomic (>64B) write */
+	warg.len = g_expected_cap >= 512 ? 512 : 128;
+	if (warg.len > g_expected_cap)
+		warg.len = g_expected_cap;
 	atomic_store(&warg.done, 0);
-	CHECK_COND(pthread_create(&tid, NULL, block_writer_thread, &warg) == 0, "spawn 512B writer");
+	CHECK_COND(pthread_create(&tid, NULL, block_writer_thread, &warg) == 0, "spawn >64B writer");
 	spawned = 1;
 	usleep(100000);
-	CHECK_COND(pthread_kill(tid, SIGUSR1) == 0, "send SIGUSR1 to 512B writer");
-	pthread_join(tid, NULL);
+	CHECK_COND(pthread_kill(tid, SIGUSR1) == 0, "send SIGUSR1 to >64B writer");
+	CHECK_COND(join_with_timeout(tid, NULL, 3) == 0, ">64B writer signal join timeout");
 	spawned = 0;
-	CHECK_COND(warg.ret == -1 && warg.err == EINTR, "blocked 512B write interrupted with EINTR");
+	CHECK_COND(warg.ret == -1 && warg.err == EINTR, "blocked >64B write interrupted with EINTR");
 
 	rc = 0;
 out:
 	if (spawned) {
 		pthread_kill(tid, SIGUSR1);
-		pthread_join(tid, NULL);
+		join_with_timeout(tid, NULL, 2);
 	}
 	if (rfd >= 0) {
 		drain_fd(rfd);
@@ -534,8 +569,10 @@ static int test_efault_no_data_loss(void)
 	int rfd = -1, wfd = -1, rfd_nb = -1;
 	int rc = -1;
 	const char *safe = "KEEPME12";
-	char buf[16];
+	char buf[512];
 	void *volatile bad_ptr = (void *)(uintptr_t)0x10;
+	long page_sz = sysconf(_SC_PAGESIZE);
+	unsigned char *map = MAP_FAILED;
 
 	rfd = open(DEV0, O_RDONLY);
 	rfd_nb = open(DEV0, O_RDONLY | O_NONBLOCK);
@@ -554,18 +591,44 @@ static int test_efault_no_data_loss(void)
 	errno = 0;
 	CHECK_SYS(read(rfd, bad_ptr, 8) == -1 && errno == EFAULT, "bad read ptr -> EFAULT");
 
+	/* Two-page guard boundary test: valid bytes followed by unmapped page (>256B when cap>=512) */
+	if (page_sz > 0) {
+		size_t valid_part = g_expected_cap >= 512 ? 300 : 40;
+		size_t fault_part = g_expected_cap >= 512 ? 100 : 32;
+		size_t cross_len = valid_part + fault_part;
+
+		map = mmap(NULL, (size_t)page_sz * 2, PROT_READ | PROT_WRITE,
+			   MAP_PRIVATE | MAP_ANONYMOUS, -1, 0);
+		CHECK_SYS(map != MAP_FAILED, "mmap 2 pages");
+		CHECK_SYS(mprotect(map + page_sz, (size_t)page_sz, PROT_NONE) == 0,
+			  "mprotect guard page");
+		memset(map + page_sz - valid_part, 'Z', valid_part);
+
+		/* Write crossing into unmapped guard page must return EFAULT and add 0 bytes */
+		errno = 0;
+		CHECK_SYS(write(wfd, map + page_sz - valid_part, cross_len) == -1 && errno == EFAULT,
+			  "partially valid >256B write crossing guard page -> EFAULT");
+
+		/* Read crossing into unmapped guard page (4B valid + 4B unmapped) must return EFAULT */
+		errno = 0;
+		CHECK_SYS(read(rfd, map + page_sz - 4, 8) == -1 && errno == EFAULT,
+			  "partially valid read crossing guard page -> EFAULT");
+	}
+
 	/* Buffered data must still be completely intact */
 	ssize_t n = read(rfd, buf, 8);
 	CHECK_SYS(n == 8, "read KEEPME12 after EFAULT");
 	CHECK_COND(memcmp(buf, safe, 8) == 0, "no data lost after read EFAULT");
 
-	/* Buffer must now be empty (failed writes added 0 bytes) */
+	/* Buffer must now be empty (all failed writes added 0 bytes) */
 	errno = 0;
 	CHECK_SYS(read(rfd_nb, buf, 1) == -1 && errno == EAGAIN,
 		  "buffer empty after reading KEEPME12 (bad writes left buffer unchanged)");
 
 	rc = 0;
 out:
+	if (map != MAP_FAILED && page_sz > 0)
+		munmap(map, (size_t)page_sz * 2);
 	if (rfd >= 0) {
 		drain_fd(rfd);
 		close(rfd);
@@ -636,6 +699,16 @@ static int test_poll_behavior(void)
 	pfd.events = POLLOUT;
 	CHECK_SYS(poll(&pfd, 1, 0) == 0, "full pipe not writable");
 
+	/* Edge case: 32B free (<64B) reports POLLOUT, atomic 64B returns EAGAIN, <=32B write succeeds */
+	CHECK_SYS(read(rfd, buf, 32) == 32, "free 32B (<64B)");
+	pfd.fd = wfd;
+	pfd.events = POLLOUT;
+	CHECK_SYS(poll(&pfd, 1, 0) == 1 && (pfd.revents & POLLOUT), "32B free reports POLLOUT");
+	errno = 0;
+	CHECK_SYS(write(wfd, buf, 64) == -1 && errno == EAGAIN, "atomic 64B write with 32B free -> EAGAIN");
+	CHECK_SYS(write(wfd, buf, 32) == 32, "32B write succeeds when 32B free");
+	CHECK_SYS(poll(&pfd, 1, 0) == 0, "pipe full again -> not writable");
+
 	/* Blocking poll Part A: sleep waiting for POLLOUT, wake up when reader frees space */
 	struct poll_wait_arg parg = {
 		.fd = wfd, .events = POLLOUT, .timeout_ms = 3000, .done = 0
@@ -645,7 +718,7 @@ static int test_poll_behavior(void)
 	usleep(100000);
 	CHECK_COND(atomic_load(&parg.done) == 0, "poll(POLLOUT) is sleeping on full pipe");
 	CHECK_SYS(read(rfd, buf, 64) == 64, "read 64B to wake poll(POLLOUT)");
-	pthread_join(tid, NULL);
+	CHECK_COND(join_with_timeout(tid, NULL, 3) == 0, "POLLOUT poller join timeout");
 	spawned = 0;
 	CHECK_COND(parg.ret == 1 && (parg.revents & POLLOUT), "poll(POLLOUT) woke up with POLLOUT");
 
@@ -662,7 +735,7 @@ static int test_poll_behavior(void)
 	usleep(100000);
 	CHECK_COND(atomic_load(&parg.done) == 0, "poll(POLLIN) is sleeping on empty pipe");
 	CHECK_SYS(write(wfd, "POLLWAKE", 8) == 8, "write 8B to wake poll(POLLIN)");
-	pthread_join(tid, NULL);
+	CHECK_COND(join_with_timeout(tid, NULL, 3) == 0, "POLLIN poller join timeout");
 	spawned = 0;
 	CHECK_COND(parg.ret == 1 && (parg.revents & POLLIN), "poll(POLLIN) woke up with POLLIN");
 
@@ -678,7 +751,7 @@ static int test_poll_behavior(void)
 	CHECK_COND(atomic_load(&parg.done) == 0, "poll(POLLIN) sleeping before last writer closes");
 	close(wfd);
 	wfd = -1;
-	pthread_join(tid, NULL);
+	CHECK_COND(join_with_timeout(tid, NULL, 3) == 0, "POLLHUP poller join timeout");
 	spawned = 0;
 	CHECK_COND(parg.ret == 1 && (parg.revents & POLLHUP), "poll woke up with POLLHUP on EOF");
 
@@ -696,7 +769,7 @@ out:
 		}
 		if (rfd >= 0)
 			drain_fd(rfd);
-		pthread_join(tid, NULL);
+		join_with_timeout(tid, NULL, 2);
 	}
 	if (wfd >= 0)
 		close(wfd);
@@ -854,7 +927,7 @@ static int test_atomic_64b_no_interleave(void)
 
 	for (int i = 0; i < ATOMIC_WRITERS; i++) {
 		void *res = NULL;
-		pthread_join(tids[i], &res);
+		CHECK_COND(join_with_timeout(tids[i], &res, 3) == 0, "atomic writer join timeout");
 		CHECK_COND(res == NULL, "atomic writer exited cleanly");
 		CHECK_COND(counts[i] == ATOMIC_MSGS, "exact message count per writer");
 	}
@@ -870,14 +943,15 @@ out:
 		close(hold_wfd);
 	}
 	if (spawned > 0) {
-		/* Keep draining pipe until all blocked writers unblock, see stop=1, and exit */
-		while (atomic_load(&active_writers) > 0) {
+		/* Keep draining pipe (up to 3s) until blocked writers wake, see stop=1, and exit */
+		int loops = 0;
+		while (atomic_load(&active_writers) > 0 && loops++ < 3000) {
 			if (rfd >= 0)
 				drain_fd(rfd);
 			usleep(1000);
 		}
 		for (int i = 0; i < spawned; i++)
-			pthread_join(tids[i], NULL);
+			join_with_timeout(tids[i], NULL, 1);
 	}
 	if (barrier_init)
 		pthread_barrier_destroy(&open_barrier);
@@ -910,7 +984,7 @@ int main(int argc, char **argv)
 
 	if (argc >= 2) {
 		long cap = strtol(argv[1], NULL, 10);
-		if (cap >= 512)
+		if (cap >= 64)
 			g_expected_cap = (size_t)cap;
 	}
 

@@ -20,6 +20,6 @@
 [TEST] 10. Two independent devices (/dev/sbpipe0 & 1) ...
 [PASS] 10. Two independent devices (/dev/sbpipe0 & 1)
 [TEST] 11. Atomic <=64B concurrent writes (no interleaving) ...
-  [FAIL] valid writer tag (line 847)
+  [FAIL] valid writer tag (line 920)
 [FAIL] 11. Atomic <=64B concurrent writes (no interleaving)
 === Summary: 10 PASSED, 1 FAILED ===

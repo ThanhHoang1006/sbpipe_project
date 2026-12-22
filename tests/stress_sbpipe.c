@@ -171,8 +171,8 @@ int main(int argc, char **argv) {
 	       NUM_WRITERS, NUM_READERS, g_dev_path, duration_sec);
 
 	pthread_t w_tids[NUM_WRITERS], r_tids[NUM_READERS];
-	struct writer_stats w_st[NUM_WRITERS];
-	struct reader_stats r_st[NUM_READERS];
+	static struct writer_stats w_st[NUM_WRITERS];
+	static struct reader_stats r_st[NUM_READERS];
 	struct timespec t0, t1;
 
 	memset(w_st, 0, sizeof(w_st));

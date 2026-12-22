@@ -9,3 +9,11 @@
 
 tests/test_sbpipe
 tests/stress_sbpipe
+
+report/*.aux
+report/*.fdb_latexmk
+report/*.fls
+report/*.log
+report/*.out
+report/*.synctex.gz
+report/*.toc

@@ -53,11 +53,13 @@ fi
 
 sudo insmod "${KO_PATH}" capacity=256
 sudo chmod 666 /dev/sbpipe0 /dev/sbpipe1
-if ! "$HOME/test_sbpipe" --check-cap 256; then
+if ! timeout 15s "$HOME/test_sbpipe" --check-cap 256; then
     FAIL=1
 fi
-sudo rmmod sbpipe
-if ! verify_unloaded_clean; then
+if ! sudo rmmod sbpipe; then
+    echo "  [FAIL] rmmod failed after capacity=256 check!"
+    FAIL=1
+elif ! verify_unloaded_clean; then
     FAIL=1
 fi
 
@@ -73,7 +75,7 @@ ls -l /dev/sbpipe0 /dev/sbpipe1
 
 # 2. Functional & edge-case tests
 echo "[STEP 2] Running functional & edge-case tests..."
-if ! "$HOME/test_sbpipe" "${CAPACITY}"; then
+if ! timeout 30s "$HOME/test_sbpipe" "${CAPACITY}"; then
     FAIL=1
 fi
 
@@ -88,13 +90,15 @@ else
 fi
 exec 3<&-
 
-sudo rmmod sbpipe
-if ! verify_unloaded_clean; then
+if ! sudo rmmod sbpipe; then
+    echo "  [FAIL] rmmod failed after closing file descriptor!"
+    FAIL=1
+elif ! verify_unloaded_clean; then
     FAIL=1
 fi
 
-# 4. Reload module and run multi-threaded stress test
-echo "[STEP 4] Reloading sbpipe.ko and running ${STRESS_SEC}s stress test (4R + 4W)..."
+# 4. Reload module and run multi-threaded stress tests (aligned & unaligned ring capacity)
+echo "[STEP 4a] Reloading sbpipe.ko (capacity=${CAPACITY}) and running ${STRESS_SEC}s stress test (4R + 4W)..."
 sudo insmod "${KO_PATH}" capacity="${CAPACITY}"
 sudo chmod 666 /dev/sbpipe0 /dev/sbpipe1
 
@@ -102,10 +106,28 @@ if ! "$HOME/stress_sbpipe" /dev/sbpipe0 "${STRESS_SEC}"; then
     FAIL=1
 fi
 
+if ! sudo rmmod sbpipe; then
+    echo "  [FAIL] rmmod failed after STEP 4a!"
+    FAIL=1
+elif ! verify_unloaded_clean; then
+    FAIL=1
+fi
+
+UNALIGNED_SEC=$(( STRESS_SEC < 15 ? STRESS_SEC : 15 ))
+echo "[STEP 4b] Reloading sbpipe.ko with unaligned capacity=1000 (1000 % 64 = 40) for ${UNALIGNED_SEC}s stress test..."
+sudo insmod "${KO_PATH}" capacity=1000
+sudo chmod 666 /dev/sbpipe0 /dev/sbpipe1
+
+if ! "$HOME/stress_sbpipe" /dev/sbpipe0 "${UNALIGNED_SEC}"; then
+    FAIL=1
+fi
+
 # 5. Unload module cleanly and verify zero leftovers
 echo "[STEP 5] Unloading sbpipe.ko..."
-sudo rmmod sbpipe
-if ! verify_unloaded_clean; then
+if ! sudo rmmod sbpipe; then
+    echo "  [FAIL] rmmod failed at STEP 5!"
+    FAIL=1
+elif ! verify_unloaded_clean; then
     FAIL=1
 fi
 

@@ -2,7 +2,7 @@ obj-m += sbpipe.o
 KDIR ?= $(HOME)/sbpipe-qemu/build-arm64
 ARCH ?= arm64
 CROSS ?= aarch64-linux-gnu-
-ccflags-y := -Wall -Werror
+ccflags-y := -Wall -Werror -g
 
 all:
 	$(MAKE) -C $(KDIR) M=$(CURDIR) ARCH=$(ARCH) CROSS_COMPILE=$(CROSS) modules
