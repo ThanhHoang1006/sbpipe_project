@@ -8,6 +8,7 @@
 #include <linux/slab.h>
 #include <linux/wait.h>
 #include <linux/poll.h>
+#include <linux/spinlock.h>
 
 #define DRIVER_NAME "sbpipe"
 #define CLASS_NAME  "sbpipe_class"
@@ -56,16 +57,6 @@ static void sbpipe_ring_consume(struct sbpipe_dev *dev, size_t n) {
 	WRITE_ONCE(dev->len, dev->len - n);
 }
 
-/* FAULT INJECTION A: Disable mutex locking to trigger data races */
-#undef mutex_lock
-#undef mutex_unlock
-#undef mutex_lock_interruptible
-static inline void fi_nop_lock(struct mutex *m) { (void)m; }
-static inline int fi_nop_lock_intr(struct mutex *m) { (void)m; return 0; }
-#define mutex_lock(m)               fi_nop_lock(m)
-#define mutex_unlock(m)             fi_nop_lock(m)
-#define mutex_lock_interruptible(m) fi_nop_lock_intr(m)
-
 static int sbpipe_open(struct inode *inode, struct file *filp) {
 	struct sbpipe_dev *dev = container_of(inode->i_cdev, struct sbpipe_dev, cdev);
 	int ret;
@@ -104,6 +95,9 @@ static int sbpipe_release(struct inode *inode, struct file *filp) {
 	return 0;
 }
 
+/* FAULT INJECTION B: Hold spinlock across copy_to_user() */
+static DEFINE_SPINLOCK(fi_slock);
+
 static ssize_t sbpipe_read(struct file *filp, char __user *ubuf, size_t count, loff_t *ppos) {
 	struct sbpipe_dev *dev = filp->private_data;
 	size_t to_read, first;
@@ -138,10 +132,17 @@ static ssize_t sbpipe_read(struct file *filp, char __user *ubuf, size_t count, l
 
 	to_read = min(count, dev->len);
 	first = min(to_read, dev->cap - dev->head);
-	if (copy_to_user(ubuf, dev->buf + dev->head, first) ||
-	    (to_read > first && copy_to_user(ubuf + first, dev->buf, to_read - first))) {
-		mutex_unlock(&dev->lock);
-		return -EFAULT;
+	{
+		bool bad;
+
+		spin_lock(&fi_slock);
+		bad = copy_to_user(ubuf, dev->buf + dev->head, first) ||
+		      (to_read > first && copy_to_user(ubuf + first, dev->buf, to_read - first));
+		spin_unlock(&fi_slock);
+		if (bad) {
+			mutex_unlock(&dev->lock);
+			return -EFAULT;
+		}
 	}
 
 	sbpipe_ring_consume(dev, to_read);
