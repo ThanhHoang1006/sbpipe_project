@@ -56,6 +56,16 @@ static void sbpipe_ring_consume(struct sbpipe_dev *dev, size_t n) {
 	WRITE_ONCE(dev->len, dev->len - n);
 }
 
+/* FAULT INJECTION A: Disable mutex locking to trigger data races */
+#undef mutex_lock
+#undef mutex_unlock
+#undef mutex_lock_interruptible
+static inline void fi_nop_lock(struct mutex *m) { (void)m; }
+static inline int fi_nop_lock_intr(struct mutex *m) { (void)m; return 0; }
+#define mutex_lock(m)               fi_nop_lock(m)
+#define mutex_unlock(m)             fi_nop_lock(m)
+#define mutex_lock_interruptible(m) fi_nop_lock_intr(m)
+
 static int sbpipe_open(struct inode *inode, struct file *filp) {
 	struct sbpipe_dev *dev = container_of(inode->i_cdev, struct sbpipe_dev, cdev);
 	int ret;
