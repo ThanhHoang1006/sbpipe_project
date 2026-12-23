@@ -1,4 +1,5 @@
-[  783.547663] sbpipe: loaded 2 devices (/dev/sbpipe0..1), capacity=4096 bytes
-[  785.361114] sbpipe: unloaded
-[  785.708361] sbpipe: loaded 2 devices (/dev/sbpipe0..1), capacity=4096 bytes
-[  799.571408] sbpipe: unloaded
+[   76.528907] sbpipe: loading out-of-tree module taints kernel.
+[   76.543475] sbpipe: loaded 2 devices (/dev/sbpipe0..1), capacity=4096 bytes
+[   85.319064] sbpipe: unloaded
+[   85.797428] sbpipe: loaded 2 devices (/dev/sbpipe0..1), capacity=4096 bytes
+[  106.113405] sbpipe: unloaded

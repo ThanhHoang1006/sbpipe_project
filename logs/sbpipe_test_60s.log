@@ -6,8 +6,8 @@
 [PASS] Capacity check (256 bytes)
   [PASS] Module unloaded cleanly (no /dev/sbpipe*, /sys/class/sbpipe_class, or /proc/devices leftovers).
   Loading sbpipe.ko with default capacity (no param -> expected 4096)...
-crw-rw-rw- 1 root root 511, 0 Dec 22 14:50 /dev/sbpipe0
-crw-rw-rw- 1 root root 511, 1 Dec 22 14:50 /dev/sbpipe1
+crw-rw-rw- 1 root root 511, 0 Dec 22 16:23 /dev/sbpipe0
+crw-rw-rw- 1 root root 511, 1 Dec 22 16:23 /dev/sbpipe1
 [STEP 2] Running functional & edge-case tests...
 === sbpipe Functional & Edge-Case Test Suite (capacity=4096) ===
 [TEST] 1. FIFO ordering, partial read & ring wrap-around ...
@@ -44,35 +44,36 @@ crw-rw-rw- 1 root root 511, 1 Dec 22 14:50 /dev/sbpipe1
   ... elapsed 40 / 60 s (errors so far: 0)
   ... elapsed 50 / 60 s (errors so far: 0)
   ... elapsed 60 / 60 s (errors so far: 0)
-  Writer 0: TX=586743, RX=586743, sum_ok=YES, xor_ok=YES
-  Writer 1: TX=574772, RX=574772, sum_ok=YES, xor_ok=YES
-  Writer 2: TX=585397, RX=585397, sum_ok=YES, xor_ok=YES
-  Writer 3: TX=551921, RX=551921, sum_ok=YES, xor_ok=YES
-=== Result: elapsed=60.07s, total_pkts=2298833 (140.31 MB, 2.34 MB/s), errors=0 ===
+  Writer 0: TX=565843, RX=565843, sum_ok=YES, xor_ok=YES
+  Writer 1: TX=566639, RX=566639, sum_ok=YES, xor_ok=YES
+  Writer 2: TX=563863, RX=563863, sum_ok=YES, xor_ok=YES
+  Writer 3: TX=566751, RX=566751, sum_ok=YES, xor_ok=YES
+=== Result: elapsed=60.06s, total_pkts=2263096 (138.13 MB, 2.30 MB/s), errors=0 ===
 [PASS] Stress test succeeded with 100% data integrity.
   [PASS] Module unloaded cleanly (no /dev/sbpipe*, /sys/class/sbpipe_class, or /proc/devices leftovers).
 [STEP 4b] Reloading sbpipe.ko with unaligned capacity=1000 (1000 % 64 = 40) for 15s stress test...
 === sbpipe Stress Test: 4 Writers + 4 Readers on /dev/sbpipe0 for 15s ===
   ... elapsed 10 / 15 s (errors so far: 0)
   ... elapsed 15 / 15 s (errors so far: 0)
-  Writer 0: TX=108882, RX=108882, sum_ok=YES, xor_ok=YES
-  Writer 1: TX=109080, RX=109080, sum_ok=YES, xor_ok=YES
-  Writer 2: TX=107616, RX=107616, sum_ok=YES, xor_ok=YES
-  Writer 3: TX=109451, RX=109451, sum_ok=YES, xor_ok=YES
-=== Result: elapsed=15.03s, total_pkts=435029 (26.55 MB, 1.77 MB/s), errors=0 ===
+  Writer 0: TX=134054, RX=134054, sum_ok=YES, xor_ok=YES
+  Writer 1: TX=131950, RX=131950, sum_ok=YES, xor_ok=YES
+  Writer 2: TX=132645, RX=132645, sum_ok=YES, xor_ok=YES
+  Writer 3: TX=131199, RX=131199, sum_ok=YES, xor_ok=YES
+=== Result: elapsed=15.04s, total_pkts=529848 (32.34 MB, 2.15 MB/s), errors=0 ===
 [PASS] Stress test succeeded with 100% data integrity.
 [STEP 5] Unloading sbpipe.ko...
   [PASS] Module unloaded cleanly (no /dev/sbpipe*, /sys/class/sbpipe_class, or /proc/devices leftovers).
 [STEP 6] Inspecting kernel dmesg...
-[   62.395557] sbpipe: capacity (32) must be >= 64
-[   62.840876] sbpipe: loaded 2 devices (/dev/sbpipe0..1), capacity=256 bytes
-[   63.752482] sbpipe: unloaded
-[   64.418706] sbpipe: loaded 2 devices (/dev/sbpipe0..1), capacity=4096 bytes
-[   67.240147] sbpipe: unloaded
-[   67.860311] sbpipe: loaded 2 devices (/dev/sbpipe0..1), capacity=4096 bytes
-[  128.796011] sbpipe: unloaded
-[  129.434903] sbpipe: loaded 2 devices (/dev/sbpipe0..1), capacity=1000 bytes
-[  145.352193] sbpipe: unloaded
+[  137.603785] sbpipe: loading out-of-tree module taints kernel.
+[  137.612416] sbpipe: capacity (32) must be >= 64
+[  138.030816] sbpipe: loaded 2 devices (/dev/sbpipe0..1), capacity=256 bytes
+[  138.894520] sbpipe: unloaded
+[  139.503089] sbpipe: loaded 2 devices (/dev/sbpipe0..1), capacity=4096 bytes
+[  142.184179] sbpipe: unloaded
+[  142.765376] sbpipe: loaded 2 devices (/dev/sbpipe0..1), capacity=4096 bytes
+[  203.419525] sbpipe: unloaded
+[  204.031108] sbpipe: loaded 2 devices (/dev/sbpipe0..1), capacity=1000 bytes
+[  219.887432] sbpipe: unloaded
   [PASS] Kernel dmesg is completely clean (0 BUG/WARNING/lockdep).
 ============================================================
   ALL TESTS PASSED SUCCESSFULLY

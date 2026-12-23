@@ -1,251 +1,251 @@
-[  696.311075] sbpipe: capacity (32) must be >= 64
-[  696.971127] sbpipe: loaded 2 devices (/dev/sbpipe0..1), capacity=256 bytes
-[  697.548764] BUG: sleeping function called from invalid context at include/linux/uaccess.h:174
-[  697.549554] in_atomic(): 1, irqs_disabled(): 0, non_block: 0, pid: 1677, name: test_sbpipe
-[  697.549786] 2 locks held by test_sbpipe/1677:
-[  697.549848]  #0: ffffb92eb209f568 (&dev->lock){+.+.}-{3:3}, at: sbpipe_read+0xb4/0x3f0 [sbpipe]
-[  697.550913]  #1: ffffb92eb209f048 (fi_slock){+.+.}-{2:2}, at: sbpipe_read+0x1d0/0x3f0 [sbpipe]
-[  697.551201] CPU: 0 PID: 1677 Comm: test_sbpipe Tainted: G           O      5.15.163 #1
-[  697.551285] Hardware name: linux,dummy-virt (DT)
-[  697.551428] Call trace:
-[  697.551443]  dump_backtrace+0x0/0x1d0
-[  697.551664]  show_stack+0x18/0x24
-[  697.551679]  dump_stack_lvl+0x88/0xb4
-[  697.551696]  dump_stack+0x18/0x34
-[  697.551713]  ___might_sleep+0x13c/0x210
-[  697.551728]  __might_sleep+0x50/0x90
-[  697.551742]  __might_fault+0x30/0x80
-[  697.551756]  sbpipe_read+0x1f8/0x3f0 [sbpipe]
-[  697.551777]  vfs_read+0xac/0x1c4
-[  697.551794]  ksys_read+0xf0/0x110
-[  697.551806]  __arm64_sys_read+0x1c/0x30
-[  697.551820]  invoke_syscall+0x48/0x114
-[  697.551846]  el0_svc_common.constprop.0+0x60/0x11c
-[  697.551858]  do_el0_svc+0x24/0xa0
-[  697.551869]  el0_svc+0x54/0xd4
-[  697.551881]  el0t_64_sync_handler+0x108/0x11c
-[  697.551893]  el0t_64_sync+0x1a0/0x1a4
+[  114.860970] sbpipe: capacity (32) must be >= 64
+[  115.306700] sbpipe: loaded 2 devices (/dev/sbpipe0..1), capacity=256 bytes
+[  115.841447] BUG: sleeping function called from invalid context at include/linux/uaccess.h:174
+[  115.841799] in_atomic(): 1, irqs_disabled(): 0, non_block: 0, pid: 1161, name: test_sbpipe
+[  115.842053] 2 locks held by test_sbpipe/1161:
+[  115.842106]  #0: ffffa61494b80568 (&dev->lock){+.+.}-{3:3}, at: sbpipe_read+0xb4/0x3f0 [sbpipe]
+[  115.843506]  #1: ffffa61494b80048 (fi_slock){+.+.}-{2:2}, at: sbpipe_read+0x1d0/0x3f0 [sbpipe]
+[  115.843835] CPU: 1 PID: 1161 Comm: test_sbpipe Tainted: G           O      5.15.163 #1
+[  115.843927] Hardware name: linux,dummy-virt (DT)
+[  115.844098] Call trace:
+[  115.844114]  dump_backtrace+0x0/0x1d0
+[  115.844320]  show_stack+0x18/0x24
+[  115.844333]  dump_stack_lvl+0x88/0xb4
+[  115.844348]  dump_stack+0x18/0x34
+[  115.844358]  ___might_sleep+0x13c/0x210
+[  115.844402]  __might_sleep+0x50/0x90
+[  115.844414]  __might_fault+0x30/0x80
+[  115.844426]  sbpipe_read+0x1f8/0x3f0 [sbpipe]
+[  115.844444]  vfs_read+0xac/0x1c4
+[  115.844456]  ksys_read+0xf0/0x110
+[  115.844466]  __arm64_sys_read+0x1c/0x30
+[  115.844478]  invoke_syscall+0x48/0x114
+[  115.844489]  el0_svc_common.constprop.0+0x60/0x11c
+[  115.844501]  do_el0_svc+0x24/0xa0
+[  115.844513]  el0_svc+0x54/0xd4
+[  115.844525]  el0t_64_sync_handler+0x108/0x11c
+[  115.844536]  el0t_64_sync+0x1a0/0x1a4
 
-[  697.552094] =============================
-[  697.552165] [ BUG: Invalid wait context ]
-[  697.552257] 5.15.163 #1 Tainted: G        W  O     
-[  697.552366] -----------------------------
-[  697.552442] test_sbpipe/1677 is trying to lock:
-[  697.552534] ffff440f0b328b98 (&mm->mmap_lock){++++}-{3:3}, at: __might_fault+0x38/0x80
-[  697.552798] other info that might help us debug this:
-[  697.552946] context-{4:4}
-[  697.553008] 2 locks held by test_sbpipe/1677:
-[  697.553069]  #0: ffffb92eb209f568 (&dev->lock){+.+.}-{3:3}, at: sbpipe_read+0xb4/0x3f0 [sbpipe]
-[  697.553250]  #1: ffffb92eb209f048 (fi_slock){+.+.}-{2:2}, at: sbpipe_read+0x1d0/0x3f0 [sbpipe]
-[  697.553443] stack backtrace:
-[  697.553512] CPU: 0 PID: 1677 Comm: test_sbpipe Tainted: G        W  O      5.15.163 #1
-[  697.553670] Hardware name: linux,dummy-virt (DT)
-[  697.553762] Call trace:
-[  697.553814]  dump_backtrace+0x0/0x1d0
-[  697.553904]  show_stack+0x18/0x24
-[  697.553977]  dump_stack_lvl+0x88/0xb4
-[  697.554054]  dump_stack+0x18/0x34
-[  697.554126]  __lock_acquire+0x91c/0x2030
-[  697.554213]  lock_acquire+0x208/0x320
-[  697.554296]  __might_fault+0x5c/0x80
-[  697.554380]  sbpipe_read+0x1f8/0x3f0 [sbpipe]
-[  697.554480]  vfs_read+0xac/0x1c4
-[  697.554550]  ksys_read+0xf0/0x110
-[  697.554624]  __arm64_sys_read+0x1c/0x30
-[  697.554711]  invoke_syscall+0x48/0x114
-[  697.554792]  el0_svc_common.constprop.0+0x60/0x11c
-[  697.554896]  do_el0_svc+0x24/0xa0
-[  697.554976]  el0_svc+0x54/0xd4
-[  697.555046]  el0t_64_sync_handler+0x108/0x11c
-[  697.555143]  el0t_64_sync+0x1a0/0x1a4
-[  697.835779] sbpipe: unloaded
-[  698.326047] sbpipe: loaded 2 devices (/dev/sbpipe0..1), capacity=4096 bytes
-[  698.786939] BUG: sleeping function called from invalid context at include/linux/uaccess.h:174
-[  698.787115] in_atomic(): 1, irqs_disabled(): 0, non_block: 0, pid: 1689, name: test_sbpipe
-[  698.787279] INFO: lockdep is turned off.
-[  698.787370] CPU: 2 PID: 1689 Comm: test_sbpipe Tainted: G        W  O      5.15.163 #1
-[  698.787531] Hardware name: linux,dummy-virt (DT)
-[  698.787626] Call trace:
-[  698.787686]  dump_backtrace+0x0/0x1d0
-[  698.787805]  show_stack+0x18/0x24
-[  698.787908]  dump_stack_lvl+0x88/0xb4
-[  698.788014]  dump_stack+0x18/0x34
-[  698.788107]  ___might_sleep+0x13c/0x210
-[  698.788215]  __might_sleep+0x50/0x90
-[  698.788332]  __might_fault+0x30/0x80
-[  698.788423]  sbpipe_read+0x1f8/0x3f0 [sbpipe]
-[  698.788559]  vfs_read+0xac/0x1c4
-[  698.788659]  ksys_read+0xf0/0x110
-[  698.788759]  __arm64_sys_read+0x1c/0x30
-[  698.788878]  invoke_syscall+0x48/0x114
-[  698.788991]  el0_svc_common.constprop.0+0x60/0x11c
-[  698.789132]  do_el0_svc+0x24/0xa0
-[  698.789231]  el0_svc+0x54/0xd4
-[  698.789327]  el0t_64_sync_handler+0x108/0x11c
-[  698.789463]  el0t_64_sync+0x1a0/0x1a4
-[  699.788770] BUG: sleeping function called from invalid context at include/linux/uaccess.h:174
-[  699.789493] in_atomic(): 1, irqs_disabled(): 0, non_block: 0, pid: 1689, name: test_sbpipe
-[  699.789981] INFO: lockdep is turned off.
-[  699.790240] CPU: 2 PID: 1689 Comm: test_sbpipe Tainted: G        W  O      5.15.163 #1
-[  699.790683] Hardware name: linux,dummy-virt (DT)
-[  699.790949] Call trace:
-[  699.791090]  dump_backtrace+0x0/0x1d0
-[  699.791219]  show_stack+0x18/0x24
-[  699.791291]  dump_stack_lvl+0x88/0xb4
-[  699.791372]  dump_stack+0x18/0x34
-[  699.791420]  ___might_sleep+0x13c/0x210
-[  699.791476]  __might_sleep+0x50/0x90
-[  699.791527]  __might_fault+0x30/0x80
-[  699.791579]  sbpipe_read+0x1f8/0x3f0 [sbpipe]
-[  699.791662]  vfs_read+0xac/0x1c4
-[  699.791733]  ksys_read+0xf0/0x110
-[  699.791804]  __arm64_sys_read+0x1c/0x30
-[  699.791893]  invoke_syscall+0x48/0x114
-[  699.791996]  el0_svc_common.constprop.0+0x60/0x11c
-[  699.792135]  do_el0_svc+0x24/0xa0
-[  699.792286]  el0_svc+0x54/0xd4
-[  699.792414]  el0t_64_sync_handler+0x108/0x11c
-[  699.792542]  el0t_64_sync+0x1a0/0x1a4
-[  700.692781] sbpipe: unloaded
-[  701.197580] sbpipe: loaded 2 devices (/dev/sbpipe0..1), capacity=4096 bytes
-[  701.550668] BUG: sleeping function called from invalid context at include/linux/uaccess.h:174
-[  701.550925] in_atomic(): 1, irqs_disabled(): 0, non_block: 0, pid: 1716, name: stress_sbpipe
-[  701.551168] INFO: lockdep is turned off.
-[  701.551306] CPU: 1 PID: 1716 Comm: stress_sbpipe Tainted: G        W  O      5.15.163 #1
-[  701.551538] Hardware name: linux,dummy-virt (DT)
-[  701.551676] Call trace:
-[  701.551751]  dump_backtrace+0x0/0x1d0
-[  701.551884]  show_stack+0x18/0x24
-[  701.552017]  dump_stack_lvl+0x88/0xb4
-[  701.552358]  dump_stack+0x18/0x34
-[  701.552542]  ___might_sleep+0x13c/0x210
-[  701.552717]  __might_sleep+0x50/0x90
-[  701.552883]  __might_fault+0x30/0x80
-[  701.553061]  sbpipe_read+0x1f8/0x3f0 [sbpipe]
-[  701.553255]  vfs_read+0xac/0x1c4
-[  701.553391]  ksys_read+0xf0/0x110
-[  701.553531]  __arm64_sys_read+0x1c/0x30
-[  701.553693]  invoke_syscall+0x48/0x114
-[  701.553866]  el0_svc_common.constprop.0+0x60/0x11c
-[  701.554068]  do_el0_svc+0x24/0xa0
-[  701.554226]  el0_svc+0x54/0xd4
-[  701.554375]  el0t_64_sync_handler+0x108/0x11c
-[  701.554555]  el0t_64_sync+0x1a0/0x1a4
-[  702.548057] BUG: sleeping function called from invalid context at include/linux/uaccess.h:174
-[  702.548290] in_atomic(): 1, irqs_disabled(): 0, non_block: 0, pid: 1716, name: stress_sbpipe
-[  702.548464] INFO: lockdep is turned off.
-[  702.548571] CPU: 2 PID: 1716 Comm: stress_sbpipe Tainted: G        W  O      5.15.163 #1
-[  702.548753] Hardware name: linux,dummy-virt (DT)
-[  702.548893] Call trace:
-[  702.548958]  dump_backtrace+0x0/0x1d0
-[  702.549094]  show_stack+0x18/0x24
-[  702.549202]  dump_stack_lvl+0x88/0xb4
-[  702.549328]  dump_stack+0x18/0x34
-[  702.549442]  ___might_sleep+0x13c/0x210
-[  702.549558]  __might_sleep+0x50/0x90
-[  702.549676]  __might_fault+0x30/0x80
-[  702.549793]  sbpipe_read+0x1f8/0x3f0 [sbpipe]
-[  702.549956]  vfs_read+0xac/0x1c4
-[  702.550072]  ksys_read+0xf0/0x110
-[  702.550179]  __arm64_sys_read+0x1c/0x30
-[  702.550324]  invoke_syscall+0x48/0x114
-[  702.550447]  el0_svc_common.constprop.0+0x60/0x11c
-[  702.550598]  do_el0_svc+0x24/0xa0
-[  702.550728]  el0_svc+0x54/0xd4
-[  702.550847]  el0t_64_sync_handler+0x108/0x11c
-[  702.550985]  el0t_64_sync+0x1a0/0x1a4
-[  703.547956] BUG: sleeping function called from invalid context at include/linux/uaccess.h:174
-[  703.548189] in_atomic(): 1, irqs_disabled(): 0, non_block: 0, pid: 1717, name: stress_sbpipe
-[  703.548360] INFO: lockdep is turned off.
-[  703.548458] CPU: 1 PID: 1717 Comm: stress_sbpipe Tainted: G        W  O      5.15.163 #1
-[  703.548614] Hardware name: linux,dummy-virt (DT)
-[  703.548734] Call trace:
-[  703.548811]  dump_backtrace+0x0/0x1d0
-[  703.548933]  show_stack+0x18/0x24
-[  703.549037]  dump_stack_lvl+0x88/0xb4
-[  703.549132]  dump_stack+0x18/0x34
-[  703.549239]  ___might_sleep+0x13c/0x210
-[  703.549349]  __might_sleep+0x50/0x90
-[  703.549464]  __might_fault+0x30/0x80
-[  703.549576]  sbpipe_read+0x1f8/0x3f0 [sbpipe]
-[  703.549716]  vfs_read+0xac/0x1c4
-[  703.549819]  ksys_read+0xf0/0x110
-[  703.549926]  __arm64_sys_read+0x1c/0x30
-[  703.550044]  invoke_syscall+0x48/0x114
-[  703.550172]  el0_svc_common.constprop.0+0x60/0x11c
-[  703.550316]  do_el0_svc+0x24/0xa0
-[  703.550416]  el0_svc+0x54/0xd4
-[  703.550516]  el0t_64_sync_handler+0x108/0x11c
-[  703.550651]  el0t_64_sync+0x1a0/0x1a4
-[  703.832762] sbpipe: unloaded
-[  704.316957] sbpipe: loaded 2 devices (/dev/sbpipe0..1), capacity=1000 bytes
-[  704.691062] BUG: sleeping function called from invalid context at include/linux/uaccess.h:174
-[  704.691335] in_atomic(): 1, irqs_disabled(): 0, non_block: 0, pid: 1736, name: stress_sbpipe
-[  704.691569] INFO: lockdep is turned off.
-[  704.692091] CPU: 0 PID: 1736 Comm: stress_sbpipe Tainted: G        W  O      5.15.163 #1
-[  704.692369] Hardware name: linux,dummy-virt (DT)
-[  704.692568] Call trace:
-[  704.692686]  dump_backtrace+0x0/0x1d0
-[  704.692867]  show_stack+0x18/0x24
-[  704.693023]  dump_stack_lvl+0x88/0xb4
-[  704.693178]  dump_stack+0x18/0x34
-[  704.693322]  ___might_sleep+0x13c/0x210
-[  704.693491]  __might_sleep+0x50/0x90
-[  704.693655]  __might_fault+0x30/0x80
-[  704.693812]  sbpipe_read+0x1f8/0x3f0 [sbpipe]
-[  704.694028]  vfs_read+0xac/0x1c4
-[  704.694202]  ksys_read+0xf0/0x110
-[  704.694373]  __arm64_sys_read+0x1c/0x30
-[  704.694529]  invoke_syscall+0x48/0x114
-[  704.694685]  el0_svc_common.constprop.0+0x60/0x11c
-[  704.694880]  do_el0_svc+0x24/0xa0
-[  704.695021]  el0_svc+0x54/0xd4
-[  704.695151]  el0t_64_sync_handler+0x108/0x11c
-[  704.695322]  el0t_64_sync+0x1a0/0x1a4
-[  705.687570] BUG: sleeping function called from invalid context at include/linux/uaccess.h:174
-[  705.687898] in_atomic(): 1, irqs_disabled(): 0, non_block: 0, pid: 1735, name: stress_sbpipe
-[  705.688106] INFO: lockdep is turned off.
-[  705.688228] CPU: 0 PID: 1735 Comm: stress_sbpipe Tainted: G        W  O      5.15.163 #1
-[  705.688441] Hardware name: linux,dummy-virt (DT)
-[  705.688573] Call trace:
-[  705.688646]  dump_backtrace+0x0/0x1d0
-[  705.688776]  show_stack+0x18/0x24
-[  705.688916]  dump_stack_lvl+0x88/0xb4
-[  705.689022]  dump_stack+0x18/0x34
-[  705.689118]  ___might_sleep+0x13c/0x210
-[  705.689230]  __might_sleep+0x50/0x90
-[  705.689326]  __might_fault+0x30/0x80
-[  705.689426]  sbpipe_read+0x1f8/0x3f0 [sbpipe]
-[  705.689560]  vfs_read+0xac/0x1c4
-[  705.689654]  ksys_read+0xf0/0x110
-[  705.689748]  __arm64_sys_read+0x1c/0x30
-[  705.689859]  invoke_syscall+0x48/0x114
-[  705.689962]  el0_svc_common.constprop.0+0x60/0x11c
-[  705.690095]  do_el0_svc+0x24/0xa0
-[  705.690186]  el0_svc+0x54/0xd4
-[  705.690279]  el0t_64_sync_handler+0x108/0x11c
-[  705.690398]  el0t_64_sync+0x1a0/0x1a4
-[  706.687451] BUG: sleeping function called from invalid context at include/linux/uaccess.h:174
-[  706.687636] in_atomic(): 1, irqs_disabled(): 0, non_block: 0, pid: 1734, name: stress_sbpipe
-[  706.687800] INFO: lockdep is turned off.
-[  706.687906] CPU: 1 PID: 1734 Comm: stress_sbpipe Tainted: G        W  O      5.15.163 #1
-[  706.688121] Hardware name: linux,dummy-virt (DT)
-[  706.688260] Call trace:
-[  706.688333]  dump_backtrace+0x0/0x1d0
-[  706.688454]  show_stack+0x18/0x24
-[  706.688559]  dump_stack_lvl+0x88/0xb4
-[  706.688672]  dump_stack+0x18/0x34
-[  706.688774]  ___might_sleep+0x13c/0x210
-[  706.688898]  __might_sleep+0x50/0x90
-[  706.689005]  __might_fault+0x30/0x80
-[  706.689112]  sbpipe_read+0x1f8/0x3f0 [sbpipe]
-[  706.689250]  vfs_read+0xac/0x1c4
-[  706.689348]  ksys_read+0xf0/0x110
-[  706.689463]  __arm64_sys_read+0x1c/0x30
-[  706.689574]  invoke_syscall+0x48/0x114
-[  706.689689]  el0_svc_common.constprop.0+0x60/0x11c
-[  706.689837]  do_el0_svc+0x24/0xa0
-[  706.689945]  el0_svc+0x54/0xd4
-[  706.690042]  el0t_64_sync_handler+0x108/0x11c
-[  706.690174]  el0t_64_sync+0x1a0/0x1a4
-[  706.969897] sbpipe: unloaded
+[  115.844751] =============================
+[  115.844830] [ BUG: Invalid wait context ]
+[  115.844941] 5.15.163 #1 Tainted: G        W  O     
+[  115.845071] -----------------------------
+[  115.845153] test_sbpipe/1161 is trying to lock:
+[  115.845342] ffff030b050e3598 (&mm->mmap_lock){++++}-{3:3}, at: __might_fault+0x38/0x80
+[  115.845574] other info that might help us debug this:
+[  115.845693] context-{4:4}
+[  115.845752] 2 locks held by test_sbpipe/1161:
+[  115.845864]  #0: ffffa61494b80568 (&dev->lock){+.+.}-{3:3}, at: sbpipe_read+0xb4/0x3f0 [sbpipe]
+[  115.846030]  #1: ffffa61494b80048 (fi_slock){+.+.}-{2:2}, at: sbpipe_read+0x1d0/0x3f0 [sbpipe]
+[  115.846428] stack backtrace:
+[  115.846494] CPU: 1 PID: 1161 Comm: test_sbpipe Tainted: G        W  O      5.15.163 #1
+[  115.846669] Hardware name: linux,dummy-virt (DT)
+[  115.846764] Call trace:
+[  115.846816]  dump_backtrace+0x0/0x1d0
+[  115.846905]  show_stack+0x18/0x24
+[  115.846969]  dump_stack_lvl+0x88/0xb4
+[  115.847044]  dump_stack+0x18/0x34
+[  115.847114]  __lock_acquire+0x91c/0x2030
+[  115.847193]  lock_acquire+0x208/0x320
+[  115.847272]  __might_fault+0x5c/0x80
+[  115.847360]  sbpipe_read+0x1f8/0x3f0 [sbpipe]
+[  115.847461]  vfs_read+0xac/0x1c4
+[  115.847535]  ksys_read+0xf0/0x110
+[  115.847594]  __arm64_sys_read+0x1c/0x30
+[  115.847666]  invoke_syscall+0x48/0x114
+[  115.847748]  el0_svc_common.constprop.0+0x60/0x11c
+[  115.847830]  do_el0_svc+0x24/0xa0
+[  115.847909]  el0_svc+0x54/0xd4
+[  115.847995]  el0t_64_sync_handler+0x108/0x11c
+[  115.848094]  el0t_64_sync+0x1a0/0x1a4
+[  116.122876] sbpipe: unloaded
+[  116.611453] sbpipe: loaded 2 devices (/dev/sbpipe0..1), capacity=4096 bytes
+[  117.057648] BUG: sleeping function called from invalid context at include/linux/uaccess.h:174
+[  117.058065] in_atomic(): 1, irqs_disabled(): 0, non_block: 0, pid: 1173, name: test_sbpipe
+[  117.058233] INFO: lockdep is turned off.
+[  117.058530] CPU: 3 PID: 1173 Comm: test_sbpipe Tainted: G        W  O      5.15.163 #1
+[  117.058670] Hardware name: linux,dummy-virt (DT)
+[  117.058749] Call trace:
+[  117.058834]  dump_backtrace+0x0/0x1d0
+[  117.058928]  show_stack+0x18/0x24
+[  117.058995]  dump_stack_lvl+0x88/0xb4
+[  117.059067]  dump_stack+0x18/0x34
+[  117.059129]  ___might_sleep+0x13c/0x210
+[  117.059196]  __might_sleep+0x50/0x90
+[  117.059260]  __might_fault+0x30/0x80
+[  117.059375]  sbpipe_read+0x1f8/0x3f0 [sbpipe]
+[  117.059462]  vfs_read+0xac/0x1c4
+[  117.059523]  ksys_read+0xf0/0x110
+[  117.059587]  __arm64_sys_read+0x1c/0x30
+[  117.059654]  invoke_syscall+0x48/0x114
+[  117.059730]  el0_svc_common.constprop.0+0x60/0x11c
+[  117.059807]  do_el0_svc+0x24/0xa0
+[  117.059876]  el0_svc+0x54/0xd4
+[  117.059938]  el0t_64_sync_handler+0x108/0x11c
+[  117.060012]  el0t_64_sync+0x1a0/0x1a4
+[  118.161011] BUG: sleeping function called from invalid context at include/linux/uaccess.h:174
+[  118.161203] in_atomic(): 1, irqs_disabled(): 0, non_block: 0, pid: 1173, name: test_sbpipe
+[  118.161323] INFO: lockdep is turned off.
+[  118.161394] CPU: 3 PID: 1173 Comm: test_sbpipe Tainted: G        W  O      5.15.163 #1
+[  118.161501] Hardware name: linux,dummy-virt (DT)
+[  118.161567] Call trace:
+[  118.161604]  dump_backtrace+0x0/0x1d0
+[  118.161674]  show_stack+0x18/0x24
+[  118.161726]  dump_stack_lvl+0x88/0xb4
+[  118.161783]  dump_stack+0x18/0x34
+[  118.161834]  ___might_sleep+0x13c/0x210
+[  118.161899]  __might_sleep+0x50/0x90
+[  118.161957]  __might_fault+0x30/0x80
+[  118.162015]  sbpipe_read+0x1f8/0x3f0 [sbpipe]
+[  118.162087]  vfs_read+0xac/0x1c4
+[  118.162138]  ksys_read+0xf0/0x110
+[  118.162208]  __arm64_sys_read+0x1c/0x30
+[  118.162296]  invoke_syscall+0x48/0x114
+[  118.162417]  el0_svc_common.constprop.0+0x60/0x11c
+[  118.162541]  do_el0_svc+0x24/0xa0
+[  118.162613]  el0_svc+0x54/0xd4
+[  118.162665]  el0t_64_sync_handler+0x108/0x11c
+[  118.162732]  el0t_64_sync+0x1a0/0x1a4
+[  118.919516] sbpipe: unloaded
+[  119.375738] sbpipe: loaded 2 devices (/dev/sbpipe0..1), capacity=4096 bytes
+[  119.784531] BUG: sleeping function called from invalid context at include/linux/uaccess.h:174
+[  119.784767] in_atomic(): 1, irqs_disabled(): 0, non_block: 0, pid: 1201, name: stress_sbpipe
+[  119.784906] INFO: lockdep is turned off.
+[  119.784991] CPU: 3 PID: 1201 Comm: stress_sbpipe Tainted: G        W  O      5.15.163 #1
+[  119.785111] Hardware name: linux,dummy-virt (DT)
+[  119.785181] Call trace:
+[  119.785222]  dump_backtrace+0x0/0x1d0
+[  119.785297]  show_stack+0x18/0x24
+[  119.785353]  dump_stack_lvl+0x88/0xb4
+[  119.785416]  dump_stack+0x18/0x34
+[  119.785471]  ___might_sleep+0x13c/0x210
+[  119.785535]  __might_sleep+0x50/0x90
+[  119.785595]  __might_fault+0x30/0x80
+[  119.785655]  sbpipe_read+0x1f8/0x3f0 [sbpipe]
+[  119.785735]  vfs_read+0xac/0x1c4
+[  119.785791]  ksys_read+0xf0/0x110
+[  119.785849]  __arm64_sys_read+0x1c/0x30
+[  119.785912]  invoke_syscall+0x48/0x114
+[  119.785973]  el0_svc_common.constprop.0+0x60/0x11c
+[  119.786047]  do_el0_svc+0x24/0xa0
+[  119.786103]  el0_svc+0x54/0xd4
+[  119.786157]  el0t_64_sync_handler+0x108/0x11c
+[  119.786226]  el0t_64_sync+0x1a0/0x1a4
+[  120.782410] BUG: sleeping function called from invalid context at include/linux/uaccess.h:174
+[  120.782654] in_atomic(): 1, irqs_disabled(): 0, non_block: 0, pid: 1203, name: stress_sbpipe
+[  120.782787] INFO: lockdep is turned off.
+[  120.782873] CPU: 0 PID: 1203 Comm: stress_sbpipe Tainted: G        W  O      5.15.163 #1
+[  120.782992] Hardware name: linux,dummy-virt (DT)
+[  120.783063] Call trace:
+[  120.783104]  dump_backtrace+0x0/0x1d0
+[  120.783180]  show_stack+0x18/0x24
+[  120.783237]  dump_stack_lvl+0x88/0xb4
+[  120.783299]  dump_stack+0x18/0x34
+[  120.783354]  ___might_sleep+0x13c/0x210
+[  120.783419]  __might_sleep+0x50/0x90
+[  120.783479]  __might_fault+0x30/0x80
+[  120.783538]  sbpipe_read+0x1f8/0x3f0 [sbpipe]
+[  120.783617]  vfs_read+0xac/0x1c4
+[  120.783673]  ksys_read+0xf0/0x110
+[  120.783728]  __arm64_sys_read+0x1c/0x30
+[  120.783790]  invoke_syscall+0x48/0x114
+[  120.783859]  el0_svc_common.constprop.0+0x60/0x11c
+[  120.783934]  do_el0_svc+0x24/0xa0
+[  120.783990]  el0_svc+0x54/0xd4
+[  120.784044]  el0t_64_sync_handler+0x108/0x11c
+[  120.784113]  el0t_64_sync+0x1a0/0x1a4
+[  121.782617] BUG: sleeping function called from invalid context at include/linux/uaccess.h:174
+[  121.782885] in_atomic(): 1, irqs_disabled(): 0, non_block: 0, pid: 1201, name: stress_sbpipe
+[  121.783018] INFO: lockdep is turned off.
+[  121.783097] CPU: 2 PID: 1201 Comm: stress_sbpipe Tainted: G        W  O      5.15.163 #1
+[  121.783218] Hardware name: linux,dummy-virt (DT)
+[  121.783290] Call trace:
+[  121.783332]  dump_backtrace+0x0/0x1d0
+[  121.783410]  show_stack+0x18/0x24
+[  121.783468]  dump_stack_lvl+0x88/0xb4
+[  121.783532]  dump_stack+0x18/0x34
+[  121.783588]  ___might_sleep+0x13c/0x210
+[  121.783654]  __might_sleep+0x50/0x90
+[  121.783715]  __might_fault+0x30/0x80
+[  121.783776]  sbpipe_read+0x1f8/0x3f0 [sbpipe]
+[  121.783859]  vfs_read+0xac/0x1c4
+[  121.783915]  ksys_read+0xf0/0x110
+[  121.783971]  __arm64_sys_read+0x1c/0x30
+[  121.784034]  invoke_syscall+0x48/0x114
+[  121.784096]  el0_svc_common.constprop.0+0x60/0x11c
+[  121.784171]  do_el0_svc+0x24/0xa0
+[  121.784228]  el0_svc+0x54/0xd4
+[  121.784283]  el0t_64_sync_handler+0x108/0x11c
+[  121.784352]  el0t_64_sync+0x1a0/0x1a4
+[  122.066867] sbpipe: unloaded
+[  122.531518] sbpipe: loaded 2 devices (/dev/sbpipe0..1), capacity=1000 bytes
+[  122.881490] BUG: sleeping function called from invalid context at include/linux/uaccess.h:174
+[  122.881730] in_atomic(): 1, irqs_disabled(): 0, non_block: 0, pid: 1219, name: stress_sbpipe
+[  122.881873] INFO: lockdep is turned off.
+[  122.881951] CPU: 0 PID: 1219 Comm: stress_sbpipe Tainted: G        W  O      5.15.163 #1
+[  122.882070] Hardware name: linux,dummy-virt (DT)
+[  122.882142] Call trace:
+[  122.882184]  dump_backtrace+0x0/0x1d0
+[  122.882344]  show_stack+0x18/0x24
+[  122.882594]  dump_stack_lvl+0x88/0xb4
+[  122.882704]  dump_stack+0x18/0x34
+[  122.882787]  ___might_sleep+0x13c/0x210
+[  122.882865]  __might_sleep+0x50/0x90
+[  122.882929]  __might_fault+0x30/0x80
+[  122.882993]  sbpipe_read+0x1f8/0x3f0 [sbpipe]
+[  122.883076]  vfs_read+0xac/0x1c4
+[  122.883136]  ksys_read+0xf0/0x110
+[  122.883203]  __arm64_sys_read+0x1c/0x30
+[  122.883270]  invoke_syscall+0x48/0x114
+[  122.883335]  el0_svc_common.constprop.0+0x60/0x11c
+[  122.883415]  do_el0_svc+0x24/0xa0
+[  122.883475]  el0_svc+0x54/0xd4
+[  122.883533]  el0t_64_sync_handler+0x108/0x11c
+[  122.883607]  el0t_64_sync+0x1a0/0x1a4
+[  123.878484] BUG: sleeping function called from invalid context at include/linux/uaccess.h:174
+[  123.878742] in_atomic(): 1, irqs_disabled(): 0, non_block: 0, pid: 1219, name: stress_sbpipe
+[  123.878881] INFO: lockdep is turned off.
+[  123.878959] CPU: 0 PID: 1219 Comm: stress_sbpipe Tainted: G        W  O      5.15.163 #1
+[  123.879079] Hardware name: linux,dummy-virt (DT)
+[  123.879150] Call trace:
+[  123.879192]  dump_backtrace+0x0/0x1d0
+[  123.879269]  show_stack+0x18/0x24
+[  123.879327]  dump_stack_lvl+0x88/0xb4
+[  123.879390]  dump_stack+0x18/0x34
+[  123.879446]  ___might_sleep+0x13c/0x210
+[  123.879512]  __might_sleep+0x50/0x90
+[  123.879572]  __might_fault+0x30/0x80
+[  123.879633]  sbpipe_read+0x1f8/0x3f0 [sbpipe]
+[  123.879713]  vfs_read+0xac/0x1c4
+[  123.879768]  ksys_read+0xf0/0x110
+[  123.879824]  __arm64_sys_read+0x1c/0x30
+[  123.879898]  invoke_syscall+0x48/0x114
+[  123.879961]  el0_svc_common.constprop.0+0x60/0x11c
+[  123.880036]  do_el0_svc+0x24/0xa0
+[  123.880092]  el0_svc+0x54/0xd4
+[  123.880146]  el0t_64_sync_handler+0x108/0x11c
+[  123.880216]  el0t_64_sync+0x1a0/0x1a4
+[  124.878398] BUG: sleeping function called from invalid context at include/linux/uaccess.h:174
+[  124.878653] in_atomic(): 1, irqs_disabled(): 0, non_block: 0, pid: 1219, name: stress_sbpipe
+[  124.878787] INFO: lockdep is turned off.
+[  124.878867] CPU: 3 PID: 1219 Comm: stress_sbpipe Tainted: G        W  O      5.15.163 #1
+[  124.878987] Hardware name: linux,dummy-virt (DT)
+[  124.879059] Call trace:
+[  124.879100]  dump_backtrace+0x0/0x1d0
+[  124.879177]  show_stack+0x18/0x24
+[  124.879234]  dump_stack_lvl+0x88/0xb4
+[  124.879297]  dump_stack+0x18/0x34
+[  124.879353]  ___might_sleep+0x13c/0x210
+[  124.879418]  __might_sleep+0x50/0x90
+[  124.879477]  __might_fault+0x30/0x80
+[  124.879538]  sbpipe_read+0x1f8/0x3f0 [sbpipe]
+[  124.879617]  vfs_read+0xac/0x1c4
+[  124.879673]  ksys_read+0xf0/0x110
+[  124.879729]  __arm64_sys_read+0x1c/0x30
+[  124.879791]  invoke_syscall+0x48/0x114
+[  124.879855]  el0_svc_common.constprop.0+0x60/0x11c
+[  124.879930]  do_el0_svc+0x24/0xa0
+[  124.879987]  el0_svc+0x54/0xd4
+[  124.880041]  el0t_64_sync_handler+0x108/0x11c
+[  124.880110]  el0t_64_sync+0x1a0/0x1a4
+[  125.164824] sbpipe: unloaded

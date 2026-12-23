@@ -37,15 +37,16 @@ sbpipe-project/
   * `7935a61` — Add README and fault-injection verification logs.
   * `fa5e3c9` — Harden driver atomics/cleanup (`READ_ONCE`/`WRITE_ONCE`, `stream_open`, `mutex_destroy`) and expand test suite coverage.
   * `9b561c3` — Handle broken-driver shutdown deadlocks in tests and sync README/logs.
-* `fault-injection`: Nhánh tách riêng lưu 2 kịch bản cố ý gây lỗi để đối chứng:
-  * `8b5eb17` — Fault injection A: vô hiệu hóa khóa `mutex` để kích hoạt data race.
-  * `d50ac38` — Fault injection B: giữ `spinlock` khi gọi `copy_to_user()` để kích hoạt `CONFIG_DEBUG_ATOMIC_SLEEP` và `lockdep`.
+  * `b534154` — Finalize `sbpipe` driver (`access_ok`, immediate partial `>64B` writes), test suite, verification logs, and report.
+* `fault-injection`: Nhánh tách trực tiếp từ driver hoàn chỉnh `b534154`, lưu 2 kịch bản cố ý gây lỗi đối chứng có kiểm soát:
+  * `254ac9d` — Fault injection A: vô hiệu hóa khóa `mutex` để kích hoạt data race.
+  * `693b289` — Fault injection B: giữ `spinlock` khi gọi `copy_to_user()` để kích hoạt `CONFIG_DEBUG_ATOMIC_SLEEP` và `lockdep`.
 
-Xem khác biệt của từng kịch bản lỗi so với bản sạch `f4605b8`:
+Xem khác biệt của từng kịch bản lỗi so với bản driver sạch `b534154`:
 
 ```bash
-git diff f4605b8..8b5eb17 -- driver/sbpipe.c
-git diff f4605b8..d50ac38 -- driver/sbpipe.c
+git diff b534154..254ac9d -- driver/sbpipe.c
+git diff b534154..693b289 -- driver/sbpipe.c
 ```
 
 ## Môi trường kiểm thử
@@ -100,30 +101,30 @@ make -C ~/sbpipe-project/tests clean
 
 | Writer | TX (`cap=4096`) | RX (`cap=4096`) | TX (`cap=1000`) | RX (`cap=1000`) | `sum_ok` | `xor_ok` |
 | :--- | ---: | ---: | ---: | ---: | :---: | :---: |
-| Writer 0 | 586,743 | 586,743 | 108,882 | 108,882 | YES | YES |
-| Writer 1 | 574,772 | 574,772 | 109,080 | 109,080 | YES | YES |
-| Writer 2 | 585,397 | 585,397 | 107,616 | 107,616 | YES | YES |
-| Writer 3 | 551,921 | 551,921 | 109,451 | 109,451 | YES | YES |
-| **Tổng** | **2,298,833** | **2,298,833** | **435,029** | **435,029** | **YES** | **YES** |
+| Writer 0 | 565,843 | 565,843 | 134,054 | 134,054 | YES | YES |
+| Writer 1 | 566,639 | 566,639 | 131,950 | 131,950 | YES | YES |
+| Writer 2 | 563,863 | 563,863 | 132,645 | 132,645 | YES | YES |
+| Writer 3 | 566,751 | 566,751 | 131,199 | 131,199 | YES | YES |
+| **Tổng** | **2,263,096** | **2,263,096** | **529,848** | **529,848** | **YES** | **YES** |
 
-* **Dung lượng & thông lượng:** `140.31 MB` trong `60.07s` (`2.34 MB/s`) ở `capacity=4096` và `26.55 MB` trong `15.03s` (`1.77 MB/s`) ở `capacity=1000`, `errors=0`.
-* **Kernel `dmesg`:** Sạch (`0 BUG/WARNING/lockdep`), chỉ có thông báo từ chối `capacity=32` dự kiến và các cặp thông điệp nạp/gỡ `sbpipe: loaded` / `sbpipe: unloaded`.
+* **Dung lượng & thông lượng:** `138.13 MB` trong `60.06s` (`2.30 MB/s`) ở `capacity=4096` và `32.34 MB` trong `15.04s` (`2.15 MB/s`) ở `capacity=1000`, `errors=0`.
+* **Kernel `dmesg`:** Sạch (`0 BUG/WARNING/lockdep`), chỉ có thông báo nạp module ngoài cây nguồn, từ chối `capacity=32` dự kiến và các cặp thông điệp nạp/gỡ `sbpipe: loaded` / `sbpipe: unloaded`.
 
 ### Đối chứng Fault Injection (`fault-injection`)
 
-* **Kịch bản A — Vô hiệu hóa `mutex` (`logs/fi_nolock_*.log`):**
-  * `test_sbpipe`: `10 PASSED, 1 FAILED` — lỗi ngay ở bài #11 (`Atomic <=64B concurrent writes`, báo `[FAIL] valid writer tag (line 920)` do hỏng/xen kẽ byte trong khung 64B).
-  * `stress_sbpipe` (10s): `errors=265` (gồm `261` gói hỏng/xen kẽ `ret=-1` / `ret=-3` sai magic & checksum FNV-1a, cộng `4` luồng reader bị treo khi kết thúc `err=110` / `ETIMEDOUT`), `63.43 MB` trong `13.02s` (`4.87 MB/s`), và lệch số gói nghiêm trọng ở cả 4 writer:
+* **Kịch bản A — Vô hiệu hóa `mutex` (`254ac9d`, `logs/fi_nolock_*.log`):**
+  * `test_sbpipe`: `10 PASSED, 1 FAILED` — toàn bộ 10 bài đầu đạt, chỉ lỗi duy nhất bài đa luồng #11 (`Atomic <=64B concurrent writes`, báo `[FAIL] no byte interleaving inside 64B frame (line 922)` do đan xen byte trong khung 64B).
+  * `stress_sbpipe` (10s): `errors=144` (gồm `140` gói hỏng/xen kẽ `ret=-1` / `ret=-3` sai magic & checksum FNV-1a, cộng `4` luồng reader bị treo khi kết thúc `err=110` / `ETIMEDOUT`), `48.96 MB` trong `13.03s` (`3.76 MB/s`), và lệch số gói nghiêm trọng ở cả 4 writer:
 
 | Writer | TX (packets) | RX (packets) | Chênh lệch (RX − TX) | `sum_ok` | `xor_ok` |
 | :--- | ---: | ---: | ---: | :---: | :---: |
-| Writer 0 | 162,410 | 253,999 | +91,589 | NO | NO |
-| Writer 1 | 163,152 | 418,662 | +255,510 | NO | NO |
-| Writer 2 | 156,192 | 177,840 | +21,648 | NO | NO |
-| Writer 3 | 162,729 | 188,700 | +25,971 | NO | NO |
-| **Tổng** | **644,483** | **1,039,201** | **+394,718** | **NO** | **NO** |
+| Writer 0 | 122,794 | 127,636 | +4,842 | NO | NO |
+| Writer 1 | 122,641 | 184,304 | +61,663 | NO | NO |
+| Writer 2 | 123,375 | 248,222 | +124,847 | NO | NO |
+| Writer 3 | 122,572 | 242,035 | +119,463 | NO | NO |
+| **Tổng** | **491,382** | **802,197** | **+310,815** | **NO** | **NO** |
 
   * `dmesg`: Không xuất hiện `Oops`/`WARNING`/`lockdep` — chứng minh chỉ kiểm tra `dmesg` là chưa đủ để phát hiện data race mà cần stress test kiểm tra toàn vẹn dữ liệu và kiểm soát deadlock.
-* **Kịch bản B — Giữ `spinlock` qua `copy_to_user()` (`logs/fi_spinlock_run.log`, `logs/fi_spinlock_dmesg.log`):**
-  * Chạy trực tiếp `~/run_tests.sh 2`: các bài kiểm thử ở user-space đi qua, nhưng `STEP 6` bắt chính xác lỗi kernel debug từ `Comm: test_sbpipe` và trả mã thoát `1` (`SOME TESTS FAILED`).
-  * `CONFIG_DEBUG_ATOMIC_SLEEP` & `lockdep`: Báo `BUG: sleeping function called from invalid context` và `[ BUG: Invalid wait context ]`; dùng `scripts/faddr2line` trên `sbpipe.ko` ánh xạ `sbpipe_read+0x1f8/0x3f0` trực tiếp về lời gọi `copy_to_user()` tại `driver/sbpipe.c:136`.
+* **Kịch bản B — Giữ `spinlock` qua `copy_to_user()` (`693b289`, `logs/fi_spinlock_run.log`, `logs/fi_spinlock_dmesg.log`):**
+  * Chạy trực tiếp `~/run_tests.sh 2`: toàn bộ 11/11 bài `test_sbpipe` (`11 PASSED, 0 FAILED`) và cả 2 bài `stress_sbpipe` ở user-space đều đi qua, nhưng `STEP 6` bắt chính xác lỗi kernel debug từ `Comm: test_sbpipe` và trả mã thoát `1` (`SOME TESTS FAILED`).
+  * `CONFIG_DEBUG_ATOMIC_SLEEP` & `lockdep`: Báo `BUG: sleeping function called from invalid context` và `[ BUG: Invalid wait context ]`; dùng `scripts/faddr2line` trên `driver/sbpipe.ko` ánh xạ `sbpipe_read+0x1f8/0x3f0` trực tiếp về lời gọi `copy_to_user()` tại `driver/sbpipe.c:139`.

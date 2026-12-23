@@ -4,6 +4,8 @@
 \usepackage[utf8]{inputenc}
 \usepackage[T5]{fontenc}
 \usepackage[vietnamese]{babel}
+\usepackage{mathptmx}
+\usepackage{tgtermes}
 \usepackage[top=1.65cm,bottom=1.65cm,left=2.0cm,right=1.8cm]{geometry}
 \usepackage{amsmath,amssymb}
 \usepackage{graphicx}
@@ -15,6 +17,10 @@
 \usepackage{relsize}
 \usepackage{titlesec}
 \usepackage[font=normalsize,aboveskip=4pt,belowskip=3pt]{caption}
+\DeclareCaptionFont{ninept}{\fontsize{9}{11}\selectfont}
+\captionsetup[figure]{font=ninept}
+\usepackage{indentfirst}
+\usepackage{changepage}
 \usepackage{enumitem}
 \usepackage{listings}
 \usepackage{fancyvrb}
@@ -25,16 +31,19 @@
 \raggedbottom
 \sloppy
 \fontsize{12}{15}\selectfont
-\titleformat{\section}{\fontsize{16}{20}\selectfont\bfseries}{\thesection}{0.6em}{}
-\titleformat{\subsection}{\fontsize{14}{18}\selectfont\bfseries}{\thesubsection}{0.55em}{}
+\titleformat{\section}{\fontsize{15}{19}\selectfont\bfseries}{\thesection}{0.6em}{}
+\titleformat{\subsection}{\fontsize{13}{17}\selectfont\bfseries}{\thesubsection}{0.55em}{}
 \titleformat{\subsubsection}{\fontsize{12}{15}\selectfont\bfseries}{\thesubsubsection}{0.5em}{}
 \titlespacing*{\section}{0pt}{8pt plus 2pt minus 2pt}{3pt}
-\titlespacing*{\subsection}{0pt}{6pt plus 2pt minus 1pt}{2pt}
-\titlespacing*{\subsubsection}{0pt}{4pt plus 1pt minus 1pt}{2pt}
+\titlespacing*{\subsection}{0.65cm}{6pt plus 2pt minus 1pt}{2pt}
+\titlespacing*{\subsubsection}{0.65cm}{4pt plus 1pt minus 1pt}{2pt}
 
-\setlist{nosep,leftmargin=1.4em,topsep=2pt}
-\setlength{\parindent}{0pt}
+\setlength{\parindent}{0.65cm}
+\setlist{nosep,topsep=2pt}
+\setlist[itemize]{labelindent=0.65cm,leftmargin=*}
+\setlist[enumerate]{labelindent=0.65cm,leftmargin=*}
 \setlength{\parskip}{2pt}
+\newenvironment{subbody}{\begin{adjustwidth}{0.65cm}{0pt}\setlength{\parindent}{0.65cm}}{\end{adjustwidth}}
 \setlength{\intextsep}{5pt plus 2pt minus 2pt}
 \setlength{\LTcapwidth}{\textwidth}
 \renewcommand{\arraystretch}{1.12}
@@ -60,7 +69,7 @@
   language=C,
   basicstyle=\ttfamily\scriptsize,
   keywordstyle=\color{codekw}\bfseries,
-  commentstyle=\color{codecmt}\itshape,
+  commentstyle=\color{codecmt},
   stringstyle=\color{codestr},
   backgroundcolor=\color{codebg},
   frame=single,
@@ -88,17 +97,19 @@
   showstringspaces=false
 }
 
-\DeclareRobustCommand{\code}[1]{\ifmmode\text{\relsize{-1}\texttt{#1}}\else{\relsize{-1}\texttt{#1}}\fi}
+\urlstyle{same}
+\DeclareRobustCommand{\code}[1]{\ifmmode\text{#1}\else{#1}\fi}
 \newcommand{\appbox}[2]{%
   \vspace{4pt}%
   \noindent\colorbox{apphead}{%
     \parbox{\dimexpr\textwidth-2\fboxsep\relax}{%
-      \footnotesize\textbf{#1}\hfill\texttt{#2}%
+      \footnotesize\textbf{#1}\hfill#2%
     }%
   }\par\vspace{-2pt}%
 }
 
 \begin{document}
+\shorthandoff{"}
 
 % ===================== TRANG BÌA =====================
 \pagenumbering{Alph}
@@ -127,7 +138,7 @@
   {\fontsize{16}{20}\selectfont\bfseries BÁO CÁO BÀI TẬP LỚN}
 
   \vspace{1.2cm}
-  {\fontsize{12}{15}\selectfont\itshape Đề tài:}\\[8pt]
+  {\fontsize{12}{15}\selectfont Đề tài:}\\[8pt]
   {\fontsize{16}{21}\selectfont\bfseries THIẾT KẾ, CÀI ĐẶT VÀ KIỂM THỬ}\\[4pt]
   {\fontsize{16}{21}\selectfont\bfseries CHARACTER DEVICE DRIVER}
 
@@ -186,19 +197,20 @@ sudo rmmod sbpipe
 % ===================== 2. THIẾT KẾ =====================
 \section{Thiết kế driver sbpipe}
 
-\subsection{Đăng ký thiết bị ký tự và quản lý vòng đời}
+\subsection{Đăng ký thiết bị, ngữ nghĩa luồng và quản lý vòng đời}
+\begin{subbody}
+  \hspace*{\parindent}Thay vì dùng bộ đệm tuyến tính cố định theo con trỏ vị trí \code{ppos} như \code{simplebuf.c}~\cite{simplebuf}, driver \code{sbpipe} quản lý mảng hai thiết bị vòng độc lập \code{sbpipe\_devs[2]} (gồm phần tử chỉ số \code{0} và \code{1}) theo quy trình chuẩn của nhân Linux~\cite{ldd3}:
+  \begin{enumerate}
+    \item \textbf{Khởi tạo và tạo tệp thiết bị tự động:} Hàm \code{sbpipe\_init()} kiểm tra tham số \code{capacity} (mặc định \code{4096} byte; từ chối nạp với \code{-EINVAL} nếu \code{capacity < 64} nhằm đảm bảo chứa trọn ít nhất một gói nguyên tử 64 byte). Tiếp theo, driver gọi \code{alloc\_chrdev\_region()} cấp phát động số major cho 2 minor (\code{0}, \code{1}), tạo lớp \code{sbpipe\_class} qua \code{class\_create()}, rồi lần lượt cấp phát vùng đệm \code{kmalloc(capacity, GFP\_KERNEL)}, đăng ký \code{cdev\_init()}/\code{cdev\_add()} và gọi \code{device\_create()} để sinh tự động \code{/dev/sbpipe0}, \code{/dev/sbpipe1}. Nếu phát sinh lỗi ở bất kỳ bước nào, nhánh dọn dẹp \code{err\_cleanup\_devs} sẽ thu hồi tài nguyên theo đúng thứ tự ngược lại.
+    \item \textbf{Ánh xạ thiết bị và ngữ nghĩa luồng tuần tự:} Trong \code{sbpipe\_open()}, macro \code{container\_of(inode->i\_cdev, struct sbpipe\_dev, cdev)} trích xuất cấu trúc trạng thái tương ứng với số minor và lưu vào \code{filp->private\_data}~\cite{ldd3}. Đồng thời, lời gọi \code{stream\_open(inode, filp)}~\cite{kerneldoc} xóa cờ \code{FMODE\_LSEEK}, thiết lập ngữ nghĩa luồng không định vị (bỏ qua \code{ppos} và trả lỗi \code{-ESPIPE} cho mọi lời gọi \code{lseek()}).
+    \item \textbf{An toàn khi gỡ module:} Trường \code{.owner = THIS\_MODULE} được gán tại cả \code{sbpipe\_fops} và \code{dev->cdev.owner}, giúp tầng VFS tự động quản lý bộ đếm tham chiếu mỗi khi tệp thiết bị được mở~\cite{ldd3}. Nhờ đó, lệnh \code{rmmod} bị từ chối chừng nào còn tiến trình giữ file descriptor, và hàm \code{sbpipe\_exit()} chỉ giải phóng \code{device}, \code{cdev}, \code{mutex}, vùng đệm, \code{class} cùng số major sau khi mọi tệp đã đóng.
+  \end{enumerate}
+\end{subbody}
 
-Thay vì dùng bộ đệm tuyến tính cố định theo con trỏ vị trí \code{ppos} như \code{simplebuf.c}~\cite{simplebuf}, driver \code{sbpipe} quản lý mảng hai thiết bị vòng độc lập \code{sbpipe\_devs[2]} (gồm phần tử chỉ số \code{0} và \code{1}) theo quy trình chuẩn của nhân Linux~\cite{ldd3}:
-\begin{enumerate}
-  \item \textbf{Khởi tạo và tạo tệp thiết bị tự động:} Hàm \code{sbpipe\_init()} kiểm tra tham số \code{capacity} (mặc định \code{4096} byte; từ chối nạp với \code{-EINVAL} nếu \code{capacity < 64} nhằm đảm bảo chứa trọn ít nhất một gói nguyên tử 64 byte). Tiếp theo, driver gọi \code{alloc\_chrdev\_region()} cấp phát động số major cho 2 minor (\code{0}, \code{1}), tạo lớp \code{sbpipe\_class} qua \code{class\_create()}, rồi lần lượt cấp phát vùng đệm \code{kmalloc(capacity, GFP\_KERNEL)}, đăng ký \code{cdev\_init()}/\code{cdev\_add()} và gọi \code{device\_create()} để sinh tự động \code{/dev/sbpipe0}, \code{/dev/sbpipe1}. Nếu phát sinh lỗi ở bất kỳ bước nào, nhánh dọn dẹp \code{err\_cleanup\_devs} sẽ thu hồi tài nguyên theo đúng thứ tự ngược lại.
-  \item \textbf{Ánh xạ thiết bị và ngữ nghĩa luồng tuần tự:} Trong \code{sbpipe\_open()}, macro \code{container\_of(inode->i\_cdev, struct sbpipe\_dev, cdev)} trích xuất cấu trúc trạng thái tương ứng với số minor và lưu vào \code{filp->private\_data}~\cite{ldd3}. Đồng thời, lời gọi \code{stream\_open(inode, filp)}~\cite{kerneldoc} xóa cờ \code{FMODE\_LSEEK}, thiết lập ngữ nghĩa luồng không định vị (bỏ qua \code{ppos} và trả lỗi \code{-ESPIPE} cho mọi lời gọi \code{lseek()}).
-  \item \textbf{An toàn khi gỡ module:} Trường \code{.owner = THIS\_MODULE} được gán tại cả \code{sbpipe\_fops} và \code{dev->cdev.owner}, giúp tầng VFS tự động quản lý bộ đếm tham chiếu mỗi khi tệp thiết bị được mở~\cite{ldd3}. Nhờ đó, lệnh \code{rmmod} bị từ chối chừng nào còn tiến trình giữ file descriptor, và hàm \code{sbpipe\_exit()} chỉ giải phóng \code{device}, \code{cdev}, \code{mutex}, vùng đệm, \code{class} cùng số major sau khi mọi tệp đã đóng.
-\end{enumerate}
-
-\subsection{Cấu trúc bộ đệm vòng và các tính chất bất biến}
-
-Mỗi thiết bị sở hữu một cấu trúc \code{struct sbpipe\_dev} khép kín gồm vùng đệm, khóa và hai hàng đợi chờ riêng biệt:
-\begin{lstlisting}[style=cstyle]
+\subsection{Cấu trúc bộ đệm vòng, bảo toàn dữ liệu và các bất biến}
+\begin{subbody}
+  \hspace*{\parindent}Mỗi thiết bị sở hữu một cấu trúc \code{struct sbpipe\_dev} khép kín gồm vùng đệm, khóa và hai hàng đợi chờ riêng biệt:
+  \begin{lstlisting}[style=cstyle]
 struct sbpipe_dev {
     struct cdev cdev;
     struct device *device;
@@ -214,49 +226,50 @@ struct sbpipe_dev {
 };
 \end{lstlisting}
 
-\textbf{Lý do duy trì đồng thời \code{head}, \code{tail} và \code{len}:} Nếu chỉ dựa vào hai chỉ số \code{head} và \code{tail}, cả trạng thái rỗng lẫn đầy đều dẫn đến \code{head == tail}, buộc phải bỏ trống 1 byte phân cách. Việc lưu tường minh độ dài \code{len} cho phép phân biệt tức thời khi rỗng (\code{len == 0}) và khi đầy (\code{len == cap}), qua đó khai thác trọn vẹn 100\% dung lượng \code{capacity}.
+  \textbf{Lý do duy trì đồng thời \code{head}, \code{tail} và \code{len}:} Nếu chỉ dựa vào hai chỉ số \code{head} và \code{tail}, cả trạng thái rỗng lẫn đầy đều dẫn đến \code{head == tail}, buộc phải bỏ trống 1 byte phân cách. Việc lưu tường minh độ dài \code{len} cho phép phân biệt tức thời khi rỗng (\code{len == 0}) và khi đầy (\code{len == cap}), qua đó khai thác trọn vẹn 100\% dung lượng \code{capacity}.
 
-\textbf{Xử lý quay vòng cuối mảng và bảo toàn tuyệt đối dữ liệu khi lỗi con trỏ:}
-Khi thao tác đọc hoặc ghi $n$ byte vượt quá ranh giới cuối mảng \code{buf}, dữ liệu được tách thành tối đa hai khúc liên tiếp: phần đầu dài $\code{first} = \min(n, \code{cap} - \text{pos})$ tính tới sát cuối mảng và phần dư $n - \code{first}$ quay về đầu mảng \code{buf[0]}. Để đáp ứng nghiêm ngặt yêu cầu \emph{``con trỏ user không hợp lệ $\to$ trả về \code{-EFAULT}; buffer không thay đổi''} với mọi kích thước truyền (kể cả khi vùng đệm người dùng dài hàng trăm byte vắt qua trang nhớ chưa ánh xạ), cả \code{sbpipe\_read()} và \code{sbpipe\_write()} đều kiểm tra sớm \code{access\_ok(ubuf, count)} và chỉ cam kết cập nhật chỉ số vòng sau khi toàn bộ phép sao chép hoàn tất:
-\begin{itemize}
-  \item Trong \code{sbpipe\_read()}, dưới \code{dev->lock}, driver xác định $\code{to\_read} = \min(\code{count}, \code{len})$ và gọi tối đa hai lần \code{copy\_to\_user()} trực tiếp từ vùng dữ liệu hiện có \code{[head .. (head + to\_read) \% cap)} sang \code{ubuf} mà \emph{chưa} sửa \code{head} hay \code{len}. Nếu bất kỳ byte nào gây lỗi trang bất hợp lệ, hàm mở khóa và trả về \code{-EFAULT} ngay; chỉ khi sao chép thành công 100\%, \code{sbpipe\_ring\_consume()} mới dịch \code{head} và giảm \code{len}.
-  \item Trong \code{sbpipe\_write()}, với gói nguyên tử $\code{count} \le 64$, dữ liệu được chép trước vào \code{u8 stage[64]} ngoài khóa. Với $\code{count} > 64$, dưới \code{dev->lock}, driver chép tối đa $\code{to\_write} = \min(\code{count}, \code{cap} - \code{len})$ byte qua hai khúc \code{copy\_from\_user()} trực tiếp vào phần ô trống tính từ \code{tail} \emph{trước khi} cập nhật \code{tail} và \code{len}; nếu gặp lỗi giữa chừng, phần dữ liệu hợp lệ đang nằm trong \code{[head .. (head + len) \% cap)} vẫn còn nguyên vẹn tuyệt đối.
-\end{itemize}
+  \textbf{Xử lý quay vòng cuối mảng và bảo toàn tuyệt đối dữ liệu khi lỗi con trỏ:}
+  Khi thao tác đọc hoặc ghi $n$ byte vượt quá ranh giới cuối mảng \code{buf}, dữ liệu được tách thành tối đa hai khúc liên tiếp: phần đầu dài $\code{first} = \min(n, \code{cap} - \text{pos})$ tính tới sát cuối mảng và phần dư $n - \code{first}$ quay về đầu mảng \code{buf[0]}. Để đáp ứng nghiêm ngặt yêu cầu ``con trỏ user không hợp lệ $\to$ trả về \code{-EFAULT}; buffer không thay đổi'' với mọi kích thước truyền (kể cả khi vùng đệm người dùng dài hàng trăm byte vắt qua trang nhớ chưa ánh xạ), cả \code{sbpipe\_read()} và \code{sbpipe\_write()} đều kiểm tra sớm \code{access\_ok(ubuf, count)} và chỉ cam kết cập nhật chỉ số vòng sau khi toàn bộ phép sao chép hoàn tất:
+  \begin{itemize}
+    \item Trong \code{sbpipe\_read()}, dưới \code{dev->lock}, driver xác định $\code{to\_read} = \min(\code{count}, \code{len})$ và gọi tối đa hai lần \code{copy\_to\_user()} trực tiếp từ vùng dữ liệu hiện có \code{[head .. (head + to\_read) \% cap)} sang \code{ubuf} mà chưa sửa \code{head} hay \code{len}. Nếu bất kỳ byte nào gây lỗi trang bất hợp lệ, hàm mở khóa và trả về \code{-EFAULT} ngay; chỉ khi sao chép thành công 100\%, \code{sbpipe\_ring\_consume()} mới dịch \code{head} và giảm \code{len}.
+    \item Trong \code{sbpipe\_write()}, với gói nguyên tử $\code{count} \le 64$, dữ liệu được chép trước vào \code{u8 stage[64]} ngoài khóa. Với $\code{count} > 64$, dưới \code{dev->lock}, driver chép tối đa $\code{to\_write} = \min(\code{count}, \code{cap} - \code{len})$ byte qua hai khúc \code{copy\_from\_user()} trực tiếp vào phần ô trống tính từ \code{tail} trước khi cập nhật \code{tail} và \code{len}; nếu gặp lỗi giữa chừng, phần dữ liệu hợp lệ đang nằm trong \code{[head .. (head + len) \% cap)} vẫn còn nguyên vẹn tuyệt đối.
+  \end{itemize}
 
-\textbf{Các tính chất bất biến luôn thỏa mãn khi giữ \code{dev->lock}:}
-\begin{enumerate}
-  \item \emph{Giới hạn dung lượng:} $0 \le \code{len} \le \code{cap}$ với $\code{cap} \ge 64$ cố định suốt vòng đời module.
-  \item \emph{Miền chỉ số:} $0 \le \code{head} < \code{cap}$ và $0 \le \code{tail} < \code{cap}$.
-  \item \emph{Quan hệ hình học vòng:} $\code{tail} = (\code{head} + \code{len}) \bmod \code{cap}$; dung lượng trống khả dụng là $\code{free} = \code{cap} - \code{len}$ ($0 \le \code{free} \le \code{cap}$).
-  \item \emph{Thứ tự FIFO:} Dữ liệu hợp lệ xếp liên tiếp từ \code{buf[head]} (cũ nhất) đến \code{buf[(tail - 1 + cap) \% cap]} (mới nhất), như minh họa ở Hình~\ref{fig:ringbuf}.
-  \item \emph{Bộ đếm tiến trình ghi:} $\code{writers} \ge 0$ luôn khớp chính xác số lượng \code{struct file} đang mở trên thiết bị có cờ \code{FMODE\_WRITE} (\code{O\_WRONLY} hoặc \code{O\_RDWR}).
-\end{enumerate}
+  \textbf{Các tính chất bất biến luôn thỏa mãn khi giữ \code{dev->lock}:}
+  \begin{enumerate}
+    \item \textbf{Giới hạn dung lượng:} $0 \le \code{len} \le \code{cap}$ với $\code{cap} \ge 64$ cố định suốt vòng đời module.
+    \item \textbf{Miền chỉ số:} $0 \le \code{head} < \code{cap}$ và $0 \le \code{tail} < \code{cap}$.
+    \item \textbf{Quan hệ hình học vòng:} $\code{tail} = (\code{head} + \code{len}) \bmod \code{cap}$; dung lượng trống khả dụng là $\code{free} = \code{cap} - \code{len}$ ($0 \le \code{free} \le \code{cap}$).
+    \item \textbf{Thứ tự FIFO:} Dữ liệu hợp lệ xếp liên tiếp từ \code{buf[head]} (cũ nhất) đến \code{buf[(tail - 1 + cap) \% cap]} (mới nhất), như minh họa ở Hình~\ref{fig:ringbuf}.
+    \item \textbf{Bộ đếm tiến trình ghi:} $\code{writers} \ge 0$ luôn khớp chính xác số lượng \code{struct file} đang mở trên thiết bị có cờ \code{FMODE\_WRITE} (\code{O\_WRONLY} hoặc \code{O\_RDWR}).
+  \end{enumerate}
 
-\begin{figure}[H]
-  \centering
-  \begin{tikzpicture}[
-      cell/.style={draw=blue!40!black, line width=0.6pt, minimum width=0.88cm, minimum height=0.72cm, font=\ttfamily\scriptsize, align=center},
-      used/.style={cell, fill=blue!15},
-      free/.style={cell, fill=gray!8},
-      >=Stealth
-    ]
-    \node[used] (c0) at (0,0) {D3};
-    \node[used] (c1) at (0.88,0) {D4};
-    \node[free] (c2) at (1.76,0) {};
-    \node[free] (c3) at (2.64,0) {};
-    \node[free] (c4) at (3.52,0) {};
-    \node[used] (c5) at (4.40,0) {D0};
-    \node[used] (c6) at (5.28,0) {D1};
-    \node[used] (c7) at (6.16,0) {D2};
+  \begin{figure}[H]
+    \begin{adjustwidth}{0.65cm}{0pt}
+      \centering
+      \begin{tikzpicture}[
+          cell/.style={draw=blue!40!black, line width=0.6pt, minimum width=0.88cm, minimum height=0.72cm, font=\ttfamily\scriptsize, align=center},
+          used/.style={cell, fill=blue!15},
+          free/.style={cell, fill=gray!8},
+          >=Stealth
+        ]
+        \node[used] (c0) at (0,0) {D3};
+        \node[used] (c1) at (0.88,0) {D4};
+        \node[free] (c2) at (1.76,0) {};
+        \node[free] (c3) at (2.64,0) {};
+        \node[free] (c4) at (3.52,0) {};
+        \node[used] (c5) at (4.40,0) {D0};
+        \node[used] (c6) at (5.28,0) {D1};
+        \node[used] (c7) at (6.16,0) {D2};
 
-    \foreach \i in {0,1,2,3,4,5,6,7} {
-        \node[font=\ttfamily\scriptsize, below=2pt of c\i] {\i};
-      }
+        \foreach \i in {0,1,2,3,4,5,6,7} {
+            \node[font=\ttfamily\scriptsize, below=2pt of c\i] {\i};
+          }
 
-    \draw[->, thick, blue!75!black] (4.40,0.98) node[above, font=\scriptsize\bfseries] {\code{head=5} (đọc)} -- (c5.north);
-    \draw[->, thick, red!75!black]  (1.76,0.98) node[above, font=\scriptsize\bfseries] {\code{tail=2} (ghi)} -- (c2.north);
-    \draw[->, dashed, gray!70!black] (c7.east) -- ++(0.32,0) |- (0,-0.88) -| ($(c0.west)+(-0.32,0)$) -- (c0.west);
-    \node[font=\scriptsize, text=gray!55!black] at (3.08,-1.10) {Quay vòng qua cuối mảng: \code{(pos + n) \% cap}};
+        \draw[->, thick, blue!75!black] (4.40,0.98) node[above, font=\scriptsize\bfseries] {\code{head=5} (đọc)} -- (c5.north);
+        \draw[->, thick, red!75!black]  (1.76,0.98) node[above, font=\scriptsize\bfseries] {\code{tail=2} (ghi)} -- (c2.north);
+        \draw[->, dashed, gray!70!black] (c7.east) -- ++(0.32,0) |- (0,-0.88) -| ($(c0.west)+(-0.32,0)$) -- (c0.west);
+        \node[font=\scriptsize, text=gray!55!black] at (3.08,-1.10) {Quay vòng qua cuối mảng: \code{(pos + n) \% cap}};
 
     \node[align=left, font=\footnotesize, right=0.75cm of c7] {
       \textcolor{blue!70!black}{$\blacksquare$} Đang chứa dữ liệu (\code{len = 5})\\
@@ -265,96 +278,104 @@ Khi thao tác đọc hoặc ghi $n$ byte vượt quá ranh giới cuối mảng 
       Thứ tự đọc ra: \code{D0 $\to$ D1 $\to$ D2 $\to$ D3 $\to$ D4}
     };
   \end{tikzpicture}
-  \caption{Minh họa cấu trúc ring buffer khi dữ liệu quay vòng qua cuối mảng (\code{cap = 8}).}
+  \caption{Cấu trúc bộ đệm vòng (\code{cap = 8}).}
   \label{fig:ringbuf}
+  \end{adjustwidth}
 \end{figure}
+\end{subbody}
 
 \subsection{Mô hình chuyển trạng thái của thiết bị}
+\begin{subbody}
+  \hspace*{\parindent}Hành vi đọc, ghi và thông báo sự kiện của mỗi thiết bị được quyết định hoàn toàn bởi cặp biến trạng thái $(\code{len}, \code{writers})$ với bốn trạng thái cơ bản (Hình~\ref{fig:fsm}):
+  \begin{itemize}
+    \item \textbf{Trạng thái 1 --- Rỗng, không còn tiến trình ghi (\code{len == 0, writers == 0}):} Lời gọi \code{read()} trả về \code{0} ngay lập tức để báo kết thúc luồng (EOF); \code{poll()} trả về \code{EPOLLHUP | EPOLLOUT}.
+    \item \textbf{Trạng thái 2 --- Rỗng, còn tiến trình ghi đang mở (\code{len == 0, writers > 0}):} Dữ liệu mới vẫn có thể tới nên \code{read()} ở chế độ chặn sẽ ngủ trên \code{read\_wq} (hoặc trả \code{-EAGAIN} nếu mở với \code{O\_NONBLOCK}); \code{poll()} chỉ báo \code{EPOLLOUT}.
+    \item \textbf{Trạng thái 3 --- Có dữ liệu và còn chỗ trống (\code{0 < len < cap}):} Thiết bị sẵn sàng cho cả hai chiều (\code{EPOLLIN | EPOLLOUT}). Riêng gói nguyên tử $k \le 64$ byte khi gặp $\code{cap} - \code{len} < k$ vẫn đợi đủ $k$ byte trống để không bị phân mảnh. Ngay cả khi mọi tiến trình ghi đã đóng (\code{writers == 0}), chừng nào \code{len > 0} thiết bị vẫn duy trì khả năng đọc hết dữ liệu tồn đọng trước khi về Trạng thái~1 (EOF).
+    \item \textbf{Trạng thái 4 --- Bộ đệm đầy (\code{len == cap}):} Lời gọi \code{write()} chặn phải ngủ trên \code{write\_wq} chờ tiến trình đọc giải phóng chỗ (hoặc trả \code{-EAGAIN} với \code{O\_NONBLOCK}); \code{poll()} chỉ báo \code{EPOLLIN} (kể cả khi \code{writers == 0}, tiến trình đọc vẫn tiêu thụ dữ liệu về Trạng thái~3 rồi mới về Trạng thái~1).
+  \end{itemize}
 
-Hành vi đọc, ghi và thông báo sự kiện của mỗi thiết bị được quyết định hoàn toàn bởi cặp biến trạng thái $(\code{len}, \code{writers})$ với bốn trạng thái cơ bản (Hình~\ref{fig:fsm}):
-\begin{itemize}
-  \item \textbf{Trạng thái 1 --- Rỗng, không còn tiến trình ghi (\code{len == 0, writers == 0}):} Lời gọi \code{read()} trả về \code{0} ngay lập tức để báo kết thúc luồng (EOF); \code{poll()} trả về \code{EPOLLHUP | EPOLLOUT}.
-  \item \textbf{Trạng thái 2 --- Rỗng, còn tiến trình ghi đang mở (\code{len == 0, writers > 0}):} Dữ liệu mới vẫn có thể tới nên \code{read()} ở chế độ chặn sẽ ngủ trên \code{read\_wq} (hoặc trả \code{-EAGAIN} nếu mở với \code{O\_NONBLOCK}); \code{poll()} chỉ báo \code{EPOLLOUT}.
-  \item \textbf{Trạng thái 3 --- Có dữ liệu và còn chỗ trống (\code{0 < len < cap}):} Thiết bị sẵn sàng cho cả hai chiều (\code{EPOLLIN | EPOLLOUT}). Riêng gói nguyên tử $k \le 64$ byte khi gặp $\code{cap} - \code{len} < k$ vẫn đợi đủ $k$ byte trống để không bị phân mảnh. Ngay cả khi mọi tiến trình ghi đã đóng (\code{writers == 0}), chừng nào \code{len > 0} thiết bị vẫn duy trì khả năng đọc hết dữ liệu tồn đọng trước khi về Trạng thái~1 (EOF).
-  \item \textbf{Trạng thái 4 --- Bộ đệm đầy (\code{len == cap}):} Lời gọi \code{write()} chặn phải ngủ trên \code{write\_wq} chờ tiến trình đọc giải phóng chỗ (hoặc trả \code{-EAGAIN} với \code{O\_NONBLOCK}); \code{poll()} chỉ báo \code{EPOLLIN} (kể cả khi \code{writers == 0}, tiến trình đọc vẫn tiêu thụ dữ liệu về Trạng thái~3 rồi mới về Trạng thái~1).
-\end{itemize}
+  \begin{figure}[H]
+    \begin{adjustwidth}{0.65cm}{0pt}
+      \centering
+      \begin{tikzpicture}[
+          state/.style={draw=blue!45!black, line width=0.7pt, rounded corners=4pt, align=center, font=\scriptsize, minimum width=3.9cm, minimum height=1.35cm, fill=blue!6},
+          eof/.style={state, draw=orange!65!black, fill=orange!10},
+          full/.style={state, draw=red!60!black, fill=red!8},
+          edge/.style={->, >=Stealth, line width=0.7pt, color=black!80},
+          lbl/.style={font=\scriptsize, fill=white, inner sep=2pt, align=center}
+        ]
+        \node[eof]   (s0) at (0,0)       {\textbf{1. Rỗng, hết writer}\\ \code{len==0, writers==0}\\ \code{read()$\to$0, POLLHUP}};
+        \node[state] (s1) at (9.0,0)     {\textbf{2. Rỗng, còn writer}\\ \code{len==0, writers>0}\\ \code{read()} ngủ, \code{POLLOUT}};
+        \node[state] (s2) at (9.0,-3.5)  {\textbf{3. Có dữ liệu \& chỗ}\\ \code{0 < len < cap (W>=0)}\\ \code{POLLIN | POLLOUT}};
+        \node[full]  (s3) at (0,-3.5)    {\textbf{4. Buffer đầy}\\ \code{len == cap (W>=0)}\\ \code{write()} ngủ, \code{POLLIN}};
 
-\begin{figure}[H]
-  \centering
-  \begin{tikzpicture}[
-      state/.style={draw=blue!45!black, line width=0.7pt, rounded corners=4pt, align=center, font=\scriptsize, minimum width=3.9cm, minimum height=1.35cm, fill=blue!6},
-      eof/.style={state, draw=orange!65!black, fill=orange!10},
-      full/.style={state, draw=red!60!black, fill=red!8},
-      edge/.style={->, >=Stealth, line width=0.7pt, color=black!80},
-      lbl/.style={font=\scriptsize, fill=white, inner sep=2pt, align=center}
-    ]
-    \node[eof]   (s0) at (0,0)       {\textbf{1. Rỗng, hết writer}\\ \code{len==0, writers==0}\\ \code{read()$\to$0, POLLHUP}};
-    \node[state] (s1) at (9.0,0)     {\textbf{2. Rỗng, còn writer}\\ \code{len==0, writers>0}\\ \code{read()} ngủ, \code{POLLOUT}};
-    \node[state] (s2) at (9.0,-3.5)  {\textbf{3. Có dữ liệu \& chỗ}\\ \code{0 < len < cap (W>=0)}\\ \code{POLLIN | POLLOUT}};
-    \node[full]  (s3) at (0,-3.5)    {\textbf{4. Buffer đầy}\\ \code{len == cap (W>=0)}\\ \code{write()} ngủ, \code{POLLIN}};
+        % s0 <-> s1 (top)
+        \draw[edge] ([yshift=7pt]s0.east)  -- node[above=2pt, lbl] {\code{open(W)}} ([yshift=7pt]s1.west);
+        \draw[edge] ([yshift=-7pt]s1.west) -- node[below=2pt, lbl] {\code{close(last W)}} ([yshift=-7pt]s0.east);
 
-    % s0 <-> s1 (top)
-    \draw[edge] ([yshift=7pt]s0.east)  -- node[above=2pt, lbl] {\code{open(W)}} ([yshift=7pt]s1.west);
-    \draw[edge] ([yshift=-7pt]s1.west) -- node[below=2pt, lbl] {\code{close(last W)}} ([yshift=-7pt]s0.east);
+        % s1 <-> s2 (right)
+        \draw[edge] ([xshift=14pt]s1.south)  -- node[right=3pt, lbl] {\code{write()}} ([xshift=14pt]s2.north);
+        \draw[edge] ([xshift=-14pt]s2.north) -- node[left=3pt, lbl]  {\code{read()} cạn\\ (\code{W>0})} ([xshift=-14pt]s1.south);
 
-    % s1 <-> s2 (right)
-    \draw[edge] ([xshift=14pt]s1.south)  -- node[right=3pt, lbl] {\code{write()}} ([xshift=14pt]s2.north);
-    \draw[edge] ([xshift=-14pt]s2.north) -- node[left=3pt, lbl]  {\code{read()} cạn\\ (\code{W>0})} ([xshift=-14pt]s1.south);
-
-    % s2 <-> s3 (bottom)
-    \draw[edge] ([yshift=-7pt]s2.west) -- node[below=2pt, lbl] {\code{write()} đầy} ([yshift=-7pt]s3.east);
-    \draw[edge] ([yshift=7pt]s3.east)  -- node[above=2pt, lbl] {\code{read()} bớt} ([yshift=7pt]s2.west);
+        % s2 <-> s3 (bottom)
+        \draw[edge] ([yshift=-7pt]s2.west) -- node[below=2pt, lbl] {\code{write()} đầy} ([yshift=-7pt]s3.east);
+        \draw[edge] ([yshift=7pt]s3.east)  -- node[above=2pt, lbl] {\code{read()} bớt} ([yshift=7pt]s2.west);
 
     % s2 -> s0 (diagonal across open center)
     \draw[edge] (s2.north west) -- node[midway, lbl] {\code{read()} cạn\\ khi \code{writers==0}} (s0.south east);
   \end{tikzpicture}
-  \caption{Sơ đồ chuyển trạng thái tiêu biểu của một thiết bị \code{/dev/sbpipeX} (lệnh \code{read()}/\code{write()} cỡ $\ge \code{cap}$ có thể chuyển thẳng giữa rỗng và đầy).}
+  \caption{Sơ đồ chuyển trạng thái thiết bị \code{/dev/sbpipeX}.}
   \label{fig:fsm}
+  \end{adjustwidth}
 \end{figure}
+\end{subbody}
 
 % ===================== 3. XỬ LÝ ĐỒNG THỜI =====================
 \section{Cơ chế đồng bộ hóa và xử lý đồng thời}
 
-\subsection{Dữ liệu dùng chung và lựa chọn khóa mutex}
+\subsection{Biến dùng chung và cơ sở lựa chọn khóa mutex}
+\begin{subbody}
+  \hspace*{\parindent}Trên hệ thống đa lõi, nhiều tiến trình có thể đồng thời gọi \code{open()}, \code{release()}, \code{read()}, \code{write()} và \code{poll()} trên cùng một thiết bị. Bảng~\ref{tab:sharedvars} tổng hợp phạm vi bảo vệ của từng trường dữ liệu dùng chung trong \code{struct sbpipe\_dev}.
 
-Trên hệ thống đa lõi, nhiều tiến trình có thể đồng thời gọi \code{open()}, \code{release()}, \code{read()}, \code{write()} và \code{poll()} trên cùng một thiết bị. Bảng~\ref{tab:sharedvars} tổng hợp phạm vi bảo vệ của từng trường dữ liệu dùng chung trong \code{struct sbpipe\_dev}.
+  \begin{table}[H]
+    \begin{adjustwidth}{0.65cm}{0pt}
+      \centering
+      \footnotesize
+      \caption{Phạm vi bảo vệ các biến dùng chung trong cấu trúc \code{sbpipe\_dev}.}
+      \label{tab:sharedvars}
+      \begin{tabularx}{\linewidth}{|L{2.5cm}|L{2.9cm}|L{3.6cm}|Y|}
+        \hline
+        \rowcolor{tblhead}
+        \textbf{Biến dùng chung}               & \textbf{Khóa bảo vệ}            & \textbf{Truy cập ngoài khóa}                 & \textbf{Quy tắc đọc / cập nhật}                                                                                                \\
+        \hline
+        \code{buf[]}, \code{head}, \code{tail} & \code{dev->lock} (\code{mutex}) & Cấm hoàn toàn                                & Chỉ truy cập trong \code{sbpipe\_read}, \code{sbpipe\_write} khi đang giữ \code{dev->lock}.                                    \\
+        \hline
+        \code{len}                             & \code{dev->lock} (\code{mutex}) & \code{READ\_ONCE()} tại điều kiện chờ        & Ghi bằng \code{WRITE\_ONCE} dưới \code{dev->lock}; đọc ngoài khóa trong biểu thức \code{wait\_event\_interruptible}.           \\
+        \hline
+        \code{writers}                         & \code{dev->lock} (\code{mutex}) & \code{READ\_ONCE()} tại \code{read\_wq}      & Tăng ở \code{open}, giảm ở \code{release} bằng \code{WRITE\_ONCE} dưới \code{dev->lock}; xét EOF ở \code{read} và \code{poll}. \\
+        \hline
+        \code{read\_wq}, \code{write\_wq}      & Spinlock nội bộ hàng đợi        & Qua API \code{wait\_event} / \code{wake\_up} & Điều phối tiến trình ngủ và đánh thức tại \code{read}, \code{write}, \code{release}, \code{poll}~\cite{ldd3}.                  \\
+        \hline
+        \code{cap}                             & Không cần khóa                  & Chỉ đọc (bất biến)                           & Khởi tạo một lần duy nhất trong \code{sbpipe\_init} trước khi gọi \code{cdev\_add}.                                            \\
+        \hline
+      \end{tabularx}
+    \end{adjustwidth}
+  \end{table}
 
-\begin{table}[H]
-  \centering
-  \footnotesize
-  \caption{Phạm vi bảo vệ các biến dùng chung trong \code{struct sbpipe\_dev}.}
-  \label{tab:sharedvars}
-  \begin{tabularx}{\textwidth}{|L{2.7cm}|L{3.1cm}|L{3.8cm}|Y|}
-    \hline
-    \rowcolor{tblhead}
-    \textbf{Biến dùng chung}               & \textbf{Khóa bảo vệ}            & \textbf{Truy cập ngoài khóa}                 & \textbf{Quy tắc đọc / cập nhật}                                                                                                \\
-    \hline
-    \code{buf[]}, \code{head}, \code{tail} & \code{dev->lock} (\code{mutex}) & Cấm hoàn toàn                                & Chỉ truy cập trong \code{sbpipe\_read}, \code{sbpipe\_write} khi đang giữ \code{dev->lock}.                                    \\
-    \hline
-    \code{len}                             & \code{dev->lock} (\code{mutex}) & \code{READ\_ONCE()} tại điều kiện chờ        & Ghi bằng \code{WRITE\_ONCE} dưới \code{dev->lock}; đọc ngoài khóa trong biểu thức \code{wait\_event\_interruptible}.           \\
-    \hline
-    \code{writers}                         & \code{dev->lock} (\code{mutex}) & \code{READ\_ONCE()} tại \code{read\_wq}      & Tăng ở \code{open}, giảm ở \code{release} bằng \code{WRITE\_ONCE} dưới \code{dev->lock}; xét EOF ở \code{read} và \code{poll}. \\
-    \hline
-    \code{read\_wq}, \code{write\_wq}      & Spinlock nội bộ hàng đợi        & Qua API \code{wait\_event} / \code{wake\_up} & Điều phối tiến trình ngủ và đánh thức tại \code{read}, \code{write}, \code{release}, \code{poll}~\cite{ldd3}.                  \\
-    \hline
-    \code{cap}                             & Không cần khóa                  & Chỉ đọc (bất biến)                           & Khởi tạo một lần duy nhất trong \code{sbpipe\_init} trước khi gọi \code{cdev\_add}.                                            \\
-    \hline
-  \end{tabularx}
-\end{table}
+  \textbf{Cơ sở lựa chọn \code{struct mutex} thay cho \code{spinlock\_t}:}
+  \begin{enumerate}
+    \item \textbf{Ngữ cảnh thực thi thuần tiến trình:} Mọi thao tác trong \code{file\_operations} đều xuất phát từ lời gọi hệ thống ở ngữ cảnh tiến trình; driver không giao tiếp với ngắt cứng (IRQ) hay ngắt mềm (\code{softirq}/\code{tasklet})~\cite{ldd3}.
+    \item \textbf{Cho phép ngủ khi sao chép với không gian người dùng:} Trong \code{sbpipe\_read()} (và nhánh $\code{count} > 64$ của \code{sbpipe\_write()}), khóa phải bao trùm thao tác \code{copy\_to\_user()}/\code{copy\_from\_user()} cùng bước cập nhật \code{head}/\code{tail}/\code{len} để ngăn đọc trùng byte và bảo toàn bộ đệm khi xảy ra \code{-EFAULT}. Vì các hàm này có thể kích hoạt xử lý lỗi trang nhớ, lấy khóa ngủ \code{mm->mmap\_lock} và nhường CPU chờ nạp trang~\cite{kerneldoc}, việc giữ \code{spinlock\_t} (vốn tắt chuyển ngữ cảnh và cấm ngủ) sẽ gây lỗi nghiêm trọng trong nhân (xem Mục~\ref{sec:bugs}). Ngược lại, \code{struct mutex} là khóa cho phép ngủ nên hoàn toàn hợp lệ với \code{lockdep}.
+    \item \textbf{Thu gọn vùng găng gói nguyên tử và đáp ứng tín hiệu:} Với các gói nguyên tử $\code{count} \le 64$, \code{sbpipe\_write()} gọi \code{copy\_from\_user()} ra mảng tạm \code{stage[64]} trước khi lấy \code{dev->lock}, rút ngắn vùng găng xuống chỉ còn phép \code{memcpy} trong bộ nhớ nhân. Đồng thời, \code{mutex\_lock\_interruptible()} đảm bảo tiến trình đang đợi khóa vẫn nhận được tín hiệu ngắt để thoát ngay với \code{-ERESTARTSYS}~\cite{ldd3}.
+    \item \textbf{Truy cập nguyên tử ở điều kiện chờ với \code{READ\_ONCE()}/\code{WRITE\_ONCE()}:} Biểu thức điều kiện của \code{wait\_event\_interruptible()} được đánh giá trước khi tiến trình lấy lại \code{dev->lock}. Cặp macro này ngăn trình biên dịch xé nhỏ phép ghi hoặc lưu tạm giá trị cũ trong thanh ghi trên kiến trúc ARM64~\cite{kerneldoc}.
+  \end{enumerate}
+\end{subbody}
 
-\textbf{Cơ sở lựa chọn \code{struct mutex} thay cho \code{spinlock\_t}:}
-\begin{enumerate}
-  \item \emph{Ngữ cảnh thực thi thuần tiến trình:} Mọi thao tác trong \code{file\_operations} đều xuất phát từ lời gọi hệ thống ở ngữ cảnh tiến trình; driver không giao tiếp với ngắt cứng (IRQ) hay ngắt mềm (\code{softirq}/\code{tasklet})~\cite{ldd3}.
-  \item \emph{Cho phép ngủ khi sao chép với không gian người dùng:} Trong \code{sbpipe\_read()} (và nhánh $\code{count} > 64$ của \code{sbpipe\_write()}), khóa phải bao trùm thao tác \code{copy\_to\_user()}/\code{copy\_from\_user()} cùng bước cập nhật \code{head}/\code{tail}/\code{len} để ngăn đọc trùng byte và bảo toàn bộ đệm khi xảy ra \code{-EFAULT}. Vì các hàm này có thể kích hoạt xử lý lỗi trang nhớ, lấy khóa ngủ \code{mm->mmap\_lock} và nhường CPU chờ nạp trang~\cite{kerneldoc}, việc giữ \code{spinlock\_t} (vốn tắt chuyển ngữ cảnh và cấm ngủ) sẽ gây lỗi nghiêm trọng trong nhân (xem Mục~\ref{sec:bugs}). Ngược lại, \code{struct mutex} là khóa cho phép ngủ nên hoàn toàn hợp lệ với \code{lockdep}.
-  \item \emph{Thu gọn vùng găng gói nguyên tử và đáp ứng tín hiệu:} Với các gói nguyên tử $\code{count} \le 64$, \code{sbpipe\_write()} gọi \code{copy\_from\_user()} ra mảng tạm \code{stage[64]} \emph{trước khi lấy \code{dev->lock}}, rút ngắn vùng găng xuống chỉ còn phép \code{memcpy} trong bộ nhớ nhân. Đồng thời, \code{mutex\_lock\_interruptible()} đảm bảo tiến trình đang đợi khóa vẫn nhận được tín hiệu ngắt để thoát ngay với \code{-ERESTARTSYS}~\cite{ldd3}.
-  \item \emph{Truy cập nguyên tử ở điều kiện chờ với \code{READ\_ONCE()}/\code{WRITE\_ONCE()}:} Biểu thức điều kiện của \code{wait\_event\_interruptible()} được đánh giá trước khi tiến trình lấy lại \code{dev->lock}. Cặp macro này ngăn trình biên dịch xé nhỏ phép ghi hoặc lưu tạm giá trị cũ trong thanh ghi trên kiến trúc ARM64~\cite{kerneldoc}.
-\end{enumerate}
+\subsection{Trình tự ngủ -- đánh thức và chống mất tín hiệu}
+\begin{subbody}
+  \hspace*{\parindent}Khi kết hợp khóa với hàng đợi chờ, driver phải loại trừ hai nguy cơ cốt lõi: (i) bế tắc do đi ngủ trong lúc vẫn giữ khóa mà luồng đánh thức cần lấy, và (ii) mất tín hiệu đánh thức khi sự kiện xảy ra đúng vào khoảng hở giữa bước nhả khóa và bước chuyển trạng thái ngủ~\cite{ldd3}. Trình tự đồng bộ chuẩn trong \code{sbpipe\_read()} và \code{sbpipe\_write()} được cài đặt như sau:
 
-\subsection{Cơ chế ngủ -- đánh thức và phòng tránh tranh chấp}
-
-Khi kết hợp khóa với hàng đợi chờ, driver phải loại trừ hai nguy cơ cốt lõi: (i) \emph{bế tắc} do đi ngủ trong lúc vẫn giữ khóa mà luồng đánh thức cần lấy, và (ii) \emph{mất tín hiệu đánh thức} khi sự kiện xảy ra đúng vào khoảng hở giữa bước nhả khóa và bước chuyển trạng thái ngủ~\cite{ldd3}. Trình tự đồng bộ chuẩn trong \code{sbpipe\_read()} và \code{sbpipe\_write()} được cài đặt như sau:
-
-\begin{lstlisting}[style=cstyle]
+  \begin{lstlisting}[style=cstyle]
 /* 1. Reader path: sbpipe_read() */
 if (mutex_lock_interruptible(&dev->lock))
     return -ERESTARTSYS;
@@ -384,20 +405,23 @@ mutex_unlock(&dev->lock);
 wake_up_interruptible(&dev->read_wq);         /* [D] Wake up after unlock */
 \end{lstlisting}
 
-\textbf{Phân tích tính an toàn tại các mốc đồng bộ:}
-\begin{itemize}
-  \item \textbf{Mốc \code{[A]} --- Nhả \code{dev->lock} trước khi ngủ:} Nếu luồng đọc đi ngủ khi vẫn giữ khóa, mọi luồng ghi gọi \code{sbpipe\_write()} hoặc đóng tệp ở \code{sbpipe\_release()} đều bị treo vĩnh viễn tại bước lấy \code{dev->lock}, không thể cập nhật trạng thái hay phát tín hiệu đánh thức, dẫn tới bế tắc toàn cục.
-  \item \textbf{Loại trừ mất đánh thức giữa \code{mutex\_unlock()} và \code{schedule()}:} Giả sử ngay sau khi luồng đọc nhả khóa nhưng chưa kịp gọi \code{schedule()}, một luồng ghi trên lõi CPU khác đẩy dữ liệu mới và gọi \code{wake\_up\_interruptible(\&dev->read\_wq)}. Bên trong \code{wait\_event\_interruptible()}, hàm \code{prepare\_to\_wait\_event()} thực thi tuần tự: (1) khóa spinlock nội bộ của \code{read\_wq} và chèn tiến trình vào hàng đợi, (2) chuyển trạng thái sang \code{TASK\_INTERRUPTIBLE} kèm rào chắn bộ nhớ toàn phần, rồi (3) \emph{đánh giá lại điều kiện} \code{READ\_ONCE(dev->len) > 0} trước khi nhường CPU~\cite{ldd3,kerneldoc}. Nếu luồng ghi hoàn tất trước bước (1), bước (3) nhận thấy ngay \code{len > 0} và hủy ngủ; nếu hoàn tất sau bước (1), lệnh đánh thức sẽ khôi phục trạng thái \code{TASK\_RUNNING} khiến \code{schedule()} quay lại tức thì.
-  \item \textbf{Mốc \code{[C]} --- Kiểm tra lại điều kiện bằng vòng lặp \code{while}:} Khi một gói 64 byte vừa được ghi, toàn bộ các luồng đọc đang ngủ trên \code{read\_wq} đều có thể tỉnh dậy, nhưng chỉ luồng đầu tiên giành được \code{dev->lock} tiêu thụ gói tin đó và đưa \code{dev->len} về \code{0}. Vòng lặp \code{while (dev->len == 0)} buộc các luồng đến sau kiểm tra lại điều kiện dưới khóa và quay về ngủ an toàn.
-  \item \textbf{Mốc \code{[D]} --- Đánh thức sau khi đã nhả khóa:} Phát tín hiệu \code{wake\_up\_interruptible()} sau \code{mutex\_unlock()} giúp tiến trình vừa tỉnh dậy trên CPU khác chiếm được \code{dev->lock} ngay, tránh hiện tượng tỉnh dậy rồi lập tức bị chặn lại bởi chính luồng vừa đánh thức mình.
-\end{itemize}
+  \textbf{Phân tích tính an toàn tại các mốc đồng bộ:}
+  \begin{itemize}
+    \item \textbf{Mốc \code{[A]} --- Nhả \code{dev->lock} trước khi ngủ:} Nếu luồng đọc đi ngủ khi vẫn giữ khóa, mọi luồng ghi gọi \code{sbpipe\_write()} hoặc đóng tệp ở \code{sbpipe\_release()} đều bị treo vĩnh viễn tại bước lấy \code{dev->lock}, không thể cập nhật trạng thái hay phát tín hiệu đánh thức, dẫn tới bế tắc toàn cục.
+    \item \textbf{Loại trừ mất đánh thức giữa \code{mutex\_unlock()} và \code{schedule()}:} Giả sử ngay sau khi luồng đọc nhả khóa nhưng chưa kịp gọi \code{schedule()}, một luồng ghi trên lõi CPU khác đẩy dữ liệu mới và gọi \code{wake\_up\_interruptible(\&dev->read\_wq)}. Bên trong \code{wait\_event\_interruptible()}, hàm \code{prepare\_to\_wait\_event()} thực thi tuần tự: (1) khóa spinlock nội bộ của \code{read\_wq} và chèn tiến trình vào hàng đợi, (2) chuyển trạng thái sang \code{TASK\_INTERRUPTIBLE} kèm rào chắn bộ nhớ toàn phần, rồi (3) đánh giá lại điều kiện \code{READ\_ONCE(dev->len) > 0} trước khi nhường CPU~\cite{ldd3,kerneldoc}. Nếu luồng ghi hoàn tất trước bước (1), bước (3) nhận thấy ngay \code{len > 0} và hủy ngủ; nếu hoàn tất sau bước (1), lệnh đánh thức sẽ khôi phục trạng thái \code{TASK\_RUNNING} khiến \code{schedule()} quay lại tức thì.
+    \item \textbf{Mốc \code{[C]} --- Kiểm tra lại điều kiện bằng vòng lặp \code{while}:} Khi một gói 64 byte vừa được ghi, toàn bộ các luồng đọc đang ngủ trên \code{read\_wq} đều có thể tỉnh dậy, nhưng chỉ luồng đầu tiên giành được \code{dev->lock} tiêu thụ gói tin đó và đưa \code{dev->len} về \code{0}. Vòng lặp \code{while (dev->len == 0)} buộc các luồng đến sau kiểm tra lại điều kiện dưới khóa và quay về ngủ an toàn.
+    \item \textbf{Mốc \code{[D]} --- Đánh thức sau khi đã nhả khóa:} Phát tín hiệu \code{wake\_up\_interruptible()} sau \code{mutex\_unlock()} giúp tiến trình vừa tỉnh dậy trên CPU khác chiếm được \code{dev->lock} ngay, tránh hiện tượng tỉnh dậy rồi lập tức bị chặn lại bởi chính luồng vừa đánh thức mình.
+  \end{itemize}
+\end{subbody}
 
 \subsection{Ghi nguyên tử gói \texorpdfstring{$\le 64$}{<= 64} byte và cơ chế poll()}
+\begin{subbody}
 
-\begin{itemize}
-  \item \textbf{Phân biệt ghi nguyên tử ($\le 64$ byte) và ghi thường ($> 64$ byte):} Với $\code{count} \le 64$, điều kiện chờ bắt buộc là \code{sbpipe\_free\_space(dev) >= count} (ví dụ còn trống 32B nhưng ghi 64B thì luồng chặn \emph{vẫn tiếp tục ngủ}, còn \code{O\_NONBLOCK} trả về \code{-EAGAIN} chứ không chia nhỏ gói), sau đó đẩy trọn \code{count} byte trong một lần giữ \code{dev->lock} duy nhất để không xen kẽ với tiến trình ghi khác. Ngược lại, với $\code{count} > 64$, bám sát bảng đặc tả (\emph{``còn chỗ trống $\to$ lưu nhiều byte nhất có thể và trả về số byte đã lưu; buffer đầy $\to$ ngủ chờ''}) tương tự \code{simplebuf.c}~\cite{simplebuf}, hàm chỉ ngủ khi \code{sbpipe\_free\_space(dev) == 0}; ngay khi có chỗ trống $\code{space} > 0$, hàm lưu $\code{to\_write} = \min(\code{count}, \code{space})$ byte và trả về ngay giá trị \code{to\_write}.
-  \item \textbf{Thứ tự đăng ký và ngữ nghĩa \code{EPOLLOUT} trong \code{sbpipe\_poll()}:} Driver gọi \code{poll\_wait()} trên cả \code{read\_wq} và \code{write\_wq} \emph{trước} khi khóa \code{dev->lock} để đọc \code{len} và \code{writers}~\cite{ldd3}, loại trừ nguy cơ lỡ sự kiện đánh thức (\code{EPOLLIN}, \code{EPOLLOUT}, \code{EPOLLHUP}). Lưu ý rằng khi còn trống $1\text{--}63$ byte, \code{poll()} vẫn bật \code{EPOLLOUT} đúng theo đặc tả (\emph{``ghi được khi còn chỗ trống''}), bởi tại thời điểm \code{poll()} nhân không biết kích thước lệnh \code{write()} kế tiếp: các lệnh ghi $1\text{--}\code{free}$ byte hoặc $>64$ byte đều ghi được ngay, trong khi gói nguyên tử 64 byte mở \code{O\_NONBLOCK} sẽ trả \code{-EAGAIN} (được kiểm chứng trực tiếp tại TC10).
-\end{itemize}
+  \begin{itemize}
+    \item \textbf{Phân biệt ghi nguyên tử ($\le 64$ byte) và ghi thường ($> 64$ byte):} Với $\code{count} \le 64$, điều kiện chờ bắt buộc là \code{sbpipe\_free\_space(dev) >= count} (ví dụ còn trống 32B nhưng ghi 64B thì luồng chặn vẫn tiếp tục ngủ, còn \code{O\_NONBLOCK} trả về \code{-EAGAIN} chứ không chia nhỏ gói), sau đó đẩy trọn \code{count} byte trong một lần giữ \code{dev->lock} duy nhất để không xen kẽ với tiến trình ghi khác. Ngược lại, với $\code{count} > 64$, bám sát bảng đặc tả (``còn chỗ trống $\to$ lưu nhiều byte nhất có thể và trả về số byte đã lưu; buffer đầy $\to$ ngủ chờ'') tương tự \code{simplebuf.c}~\cite{simplebuf}, hàm chỉ ngủ khi \code{sbpipe\_free\_space(dev) == 0}; ngay khi có chỗ trống $\code{space} > 0$, hàm lưu $\code{to\_write} = \min(\code{count}, \code{space})$ byte và trả về ngay giá trị \code{to\_write}.
+    \item \textbf{Thứ tự đăng ký và ngữ nghĩa \code{EPOLLOUT} trong \code{sbpipe\_poll()}:} Driver gọi \code{poll\_wait()} trên cả \code{read\_wq} và \code{write\_wq} trước khi khóa \code{dev->lock} để đọc \code{len} và \code{writers}~\cite{ldd3}, loại trừ nguy cơ lỡ sự kiện đánh thức (\code{EPOLLIN}, \code{EPOLLOUT}, \code{EPOLLHUP}). Lưu ý rằng khi còn trống $1\text{--}63$ byte, \code{poll()} vẫn bật \code{EPOLLOUT} đúng theo đặc tả (``ghi được khi còn chỗ trống''), bởi tại thời điểm \code{poll()} nhân không biết kích thước lệnh \code{write()} kế tiếp: các lệnh ghi $1\text{--}\code{free}$ byte hoặc $>64$ byte đều ghi được ngay, trong khi gói nguyên tử 64 byte mở \code{O\_NONBLOCK} sẽ trả \code{-EAGAIN} (được kiểm chứng trực tiếp tại TC10).
+  \end{itemize}
+\end{subbody}
 
 % ===================== 4. THIẾT KẾ KIỂM THỬ =====================
 \section{Thiết kế kiểm thử}
@@ -410,13 +434,15 @@ Bộ kiểm thử gồm 15 kịch bản (TC01--TC15) bao phủ toàn bộ đặc
   \item \textbf{TC15 (TC15A \& TC15B):} Hai kịch bản tiêm lỗi trên nhánh \code{fault-injection} (vô hiệu hóa \code{mutex} và giữ \code{spinlock} qua \code{copy\_to\_user()}), đều được thực thi trực tiếp bằng bộ công cụ kiểm thử để xác nhận khả năng bắt cả lỗi tranh chấp dữ liệu lẫn lỗi ngủ sai ngữ cảnh khóa.
 \end{itemize}
 
-\subsection{Đặc tả chi tiết bộ kịch bản kiểm thử (TC01--TC15)}
+\subsection{Danh sách các kịch bản kiểm thử (TC01--TC15)}
 
 {\footnotesize
   \setlength{\LTpre}{4pt}
   \setlength{\LTpost}{4pt}
-  \begin{longtable}{|C{0.98cm}|L{2.35cm}|L{2.35cm}|L{4.75cm}|L{4.52cm}|}
-    \caption{Mô tả chi tiết 15 test case trong bộ kiểm thử \code{sbpipe}.}
+  \setlength{\LTleft}{0.65cm}
+  \setlength{\LTright}{0pt}
+  \begin{longtable}{|C{0.95cm}|L{2.25cm}|L{2.25cm}|L{4.45cm}|L{4.35cm}|}
+    \caption{Đặc tả các kịch bản kiểm thử (\code{TC01--TC15}) của driver \code{sbpipe}.}
     \label{tab:testcases}                                                                                                                                                                                                                                                                                                                                                                              \\
     \hline
     \rowcolor{tblhead}
@@ -452,7 +478,7 @@ Bộ kiểm thử gồm 15 kịch bản (TC01--TC15) bao phủ toàn bộ đặc
     Phần A tỉnh dậy nhận đủ 4B \code{"WAKE"}; Phần B tỉnh dậy với \code{ret == 0} (EOF).                                                                                                                                                                                                                                                                                                               \\ \hline
 
     \textbf{TC06}                                                                                                                                                             & \code{write()} đầy $\to$ ngủ; còn chỗ $\to$ lưu tối đa; $\le 64$B nguyên khối & Đổ đầy 4096B vào \code{sbpipe0} (bài \#5).                    &
-    A) Đọc 32B, tạo thread ghi 64B, sau 100ms vẫn ngủ, đọc tiếp 32B. B) Đổ đầy lại, thread ghi 512B ngủ; đọc 200B; sau đó đọc 120B rồi gọi \code{write(312)}.                 &
+    A) Đọc 32B, tạo thread ghi 64B, sau 100ms vẫn ngủ, đọc tiếp 32B. B) Đổ đầy lại, thread ghi 512B ngủ; đọc 200B; đọc 120B rồi gọi \code{write(312)}; đọc/ghi nốt 192B còn lại. &
     A) Tỉnh khi đủ 64B trống, trả 64. B) Đang đầy thì ngủ, trống 200B tỉnh và trả ngay 200; khi trống sẵn 120B trả ngay 120; toàn bộ 512B khớp 100\%.                                                                                                                                                                                                                                                  \\ \hline
 
     \textbf{TC07}                                                                                                                                                             & \code{O\_NONBLOCK} $\to$ \code{-EAGAIN}; ghi tối đa chỗ trống                 & Mở \code{rfd}, \code{wfd} cờ \code{O\_NONBLOCK} (bài \#6).    &
@@ -489,61 +515,65 @@ Bộ kiểm thử gồm 15 kịch bản (TC01--TC15) bao phủ toàn bộ đặc
 
     \textbf{TC15}                                                                                                                                                             & Phát hiện lỗi thật (tiêm lỗi kịch bản A \& B)                                 & Nạp bản lỗi nhánh \code{fault-injection}.                     &
     15A: Bỏ \code{mutex}, chạy \code{test\_sbpipe} \& \code{stress\_sbpipe} 10s. 15B: Giữ \code{spinlock} qua \code{copy\_to\_user}, chạy \code{run\_tests.sh 2}.             &
-    15A: TC12 FAIL dòng 920, TC14 bắt 265 lỗi \& treo EOF. 15B: \code{STEP 6} bắt \code{BUG} atomic sleep \& \code{lockdep} (mã thoát 1).                                                                                                                                                                                                                                                              \\
+    15A: TC12 FAIL dòng 922, TC14 bắt 144 lỗi \& treo EOF. 15B: \code{STEP 6} bắt \code{BUG} atomic sleep \& \code{lockdep} (mã thoát 1).                                                                                                                                                                                                                                                              \\
   \end{longtable}
 }
 
-\subsection{Ma trận đối chiếu độ bao phủ đặc tả}
+\subsection{Bảng đối chiếu độ bao phủ đặc tả}
+\begin{subbody}
 
-\begin{table}[H]
-  \centering
-  \footnotesize
-  \caption{Bảng đối chiếu độ bao phủ giữa từng dòng đặc tả kỹ thuật và các test case.}
-  \label{tab:traceability}
-  \begin{tabularx}{\textwidth}{|Y|L{3.4cm}|}
-    \hline
-    \rowcolor{tblhead}
-    \textbf{Yêu cầu trong bản đặc tả kỹ thuật}                                                                                 & \textbf{Test Case kiểm tra} \\
-    \hline
-    Cấu trúc \#1--\#3: Module \code{sbpipe.ko}, tự tạo \code{/dev/sbpipe0..1}, \code{capacity} mặc định 4096, trạng thái riêng & TC01, TC11                  \\
-    \hline
-    Cấu trúc \#4: \code{open()} gọi \code{stream\_open()}, \code{lseek()} trả về lỗi \code{ESPIPE}                             & TC03                        \\
-    \hline
-    \code{read()} khi có dữ liệu: trả tối đa số byte yêu cầu, byte cũ nhất trước, xóa khỏi buffer                              & TC02                        \\
-    \hline
-    \code{read()} khi buffer rỗng: còn writer mở thì ngủ chờ dữ liệu; hết writer mở thì trả về \code{0} (EOF)                  & TC04, TC05                  \\
-    \hline
-    \code{write()}: còn chỗ trống lưu nhiều byte nhất có thể; buffer đầy thì ngủ chờ reader giải phóng                         & TC02, TC06, TC07            \\
-    \hline
-    \code{write()} tối đa 64 byte: mọi trường hợp lưu toàn bộ một lần, không xen kẽ với writer khác                            & TC06, TC07, TC12, TC14      \\
-    \hline
-    \code{read()} / \code{write()} mở với \code{O\_NONBLOCK} và lẽ ra phải ngủ $\to$ trả về \code{-EAGAIN}                     & TC07                        \\
-    \hline
-    \code{read()} / \code{write()} đang ngủ thì nhận tín hiệu $\to$ trả về \code{-ERESTARTSYS}                                 & TC08                        \\
-    \hline
-    \code{read()} / \code{write()} với con trỏ user không hợp lệ $\to$ trả về \code{-EFAULT}, buffer không thay đổi            & TC09                        \\
-    \hline
-    \code{poll()} mọi trường hợp: báo đọc được khi có dữ liệu, ghi được khi còn chỗ trống                                      & TC10                        \\
-    \hline
-    \code{rmmod}: còn file đang mở bị từ chối; sau khi đóng hết file, gỡ module không để lại gì                                & TC13                        \\
-    \hline
-    Tính đúng đắn \#1--\#3: đồng thời mỗi byte đọc đúng 1 lần; không ngủ sai khóa; \code{dmesg} sạch                           & TC12, TC14, TC15B           \\
-    \hline
-    Yêu cầu kiểm thử: stress $\ge$ 4W+4R ($\ge$ 60s) và phát hiện lỗi thật trên bản driver cố ý lỗi                            & TC14, TC15A, TC15B          \\
-    \hline
-  \end{tabularx}
-\end{table}
+  \begin{table}[H]
+    \begin{adjustwidth}{0.65cm}{0pt}
+      \centering
+      \footnotesize
+      \caption{Đối chiếu mức độ bao phủ giữa các yêu cầu đặc tả kỹ thuật và kịch bản kiểm thử.}
+      \label{tab:traceability}
+      \begin{tabularx}{\linewidth}{|Y|L{3.4cm}|}
+        \hline
+        \rowcolor{tblhead}
+        \textbf{Yêu cầu trong bản đặc tả kỹ thuật}                                                                                 & \textbf{Test Case kiểm tra} \\
+        \hline
+        Cấu trúc \#1--\#3: Module \code{sbpipe.ko}, tự tạo \code{/dev/sbpipe0..1}, \code{capacity} mặc định 4096, trạng thái riêng & TC01, TC11                  \\
+        \hline
+        Cấu trúc \#4: \code{open()} gọi \code{stream\_open()}, \code{lseek()} trả về lỗi \code{ESPIPE}                             & TC03                        \\
+        \hline
+        \code{read()} khi có dữ liệu: trả tối đa số byte yêu cầu, byte cũ nhất trước, xóa khỏi buffer                              & TC02                        \\
+        \hline
+        \code{read()} khi buffer rỗng: còn writer mở thì ngủ chờ dữ liệu; hết writer mở thì trả về \code{0} (EOF)                  & TC04, TC05                  \\
+        \hline
+        \code{write()}: còn chỗ trống lưu nhiều byte nhất có thể; buffer đầy thì ngủ chờ reader giải phóng                         & TC02, TC06, TC07            \\
+        \hline
+        \code{write()} tối đa 64 byte: mọi trường hợp lưu toàn bộ một lần, không xen kẽ với writer khác                            & TC06, TC07, TC12, TC14      \\
+        \hline
+        \code{read()} / \code{write()} mở với \code{O\_NONBLOCK} và lẽ ra phải ngủ $\to$ trả về \code{-EAGAIN}                     & TC07                        \\
+        \hline
+        \code{read()} / \code{write()} đang ngủ thì nhận tín hiệu $\to$ trả về \code{-ERESTARTSYS}                                 & TC08                        \\
+        \hline
+        \code{read()} / \code{write()} với con trỏ user không hợp lệ $\to$ trả về \code{-EFAULT}, buffer không thay đổi            & TC09                        \\
+        \hline
+        \code{poll()} mọi trường hợp: báo đọc được khi có dữ liệu, ghi được khi còn chỗ trống                                      & TC10                        \\
+        \hline
+        \code{rmmod}: còn file đang mở bị từ chối; sau khi đóng hết file, gỡ module không để lại gì                                & TC13                        \\
+        \hline
+        Tính đúng đắn \#1--\#3: đồng thời mỗi byte đọc đúng 1 lần; không ngủ sai khóa; \code{dmesg} sạch                           & TC12, TC14, TC15B           \\
+        \hline
+        Yêu cầu kiểm thử: stress $\ge$ 4W+4R ($\ge$ 60s) và phát hiện lỗi thật trên bản driver cố ý lỗi                            & TC14, TC15A, TC15B          \\
+        \hline
+      \end{tabularx}
+    \end{adjustwidth}
+  \end{table}
+\end{subbody}
 
 % ===================== 5. KẾT QUẢ KIỂM THỬ =====================
 \section{Kết quả kiểm thử và đánh giá}
 
-Khi thực thi \code{\textasciitilde/run\_tests.sh 60} trên máy ảo QEMU ARM64 (4 vCPU), toàn bộ quy trình kiểm thử hoàn tất với mã thoát \code{0} (\code{ALL TESTS PASSED SUCCESSFULLY}). Bảng~\ref{tab:results} tổng hợp kết quả của từng kịch bản từ TC01 đến TC15, và Bảng~\ref{tab:stress60} trình bày thống kê kiểm chứng toàn vẹn dữ liệu trong phiên chạy tải nặng 60 giây.
+Khi thực thi \code{\textasciitilde/run\_tests.sh 60} trên máy ảo QEMU ARM64 (4 vCPU), toàn bộ quy trình kiểm thử hoàn tất với mã thoát \code{0} (\code{ALL TESTS PASSED SUCCESSFULLY}). Bảng~\ref{tab:results} tổng hợp kết quả của từng kịch bản từ TC01 đến TC15, và Bảng~\ref{tab:stress60} trình bày thống kê toàn vẹn dữ liệu trong hai phiên kiểm thử tải nặng (60 giây và 15 giây).
 
 {\footnotesize
 \setlength{\LTpre}{4pt}
 \setlength{\LTpost}{4pt}
 \begin{longtable}{|C{1.15cm}|C{1.25cm}|L{13.6cm}|}
-  \caption{Kết quả thực thi chi tiết của toàn bộ 15 test case (trích từ \code{logs/sbpipe\_test\_60s.log} và \code{logs/fi\_*.log}).}
+  \caption{Tổng hợp kết quả thực thi 15 kịch bản kiểm thử (\code{TC01--TC15}).}
   \label{tab:results}                                                                                                                                                                                                  \\
   \hline
   \rowcolor{tblhead}
@@ -570,109 +600,109 @@ Khi thực thi \code{\textasciitilde/run\_tests.sh 60} trên máy ảo QEMU ARM6
   TC11           & ĐẠT              & \code{[PASS] 10. Two independent devices (/dev/sbpipe0 \& 1)} (\code{sbpipe0} đầy 4096B \code{'0'} không ảnh hưởng \code{sbpipe1}).                                              \\ \hline
   TC12           & ĐẠT              & \code{[PASS] 11. Atomic <=64B concurrent writes (no interleaving)} (4.000 khung 64B từ 4 writer không trộn bất kỳ byte nào).                                                     \\ \hline
   TC13           & ĐẠT              & \code{rmmod} bị từ chối khi fd 3 đang mở; sau khi đóng, gỡ sạch hoàn toàn \code{lsmod}, \code{/dev/sbpipe*}, \code{sysfs}, \code{/proc/devices}.                                 \\ \hline
-  TC14           & ĐẠT              & Stress 60.07s (\code{cap=4096}): \code{2,298,833} gói (\code{140.31 MB}); 15.03s (\code{cap=1000} lẻ): \code{435,029} gói (\code{26.55 MB}); \code{errors=0}, \code{dmesg} sạch. \\ \hline
-  TC15           & ĐẠT              & 15A (bỏ mutex): TC12 FAIL dòng 920, TC14 bắt \code{265} lỗi + dư \code{+394,718} gói. 15B (giữ spinlock): \code{run\_tests.sh} STEP 6 bắt \code{BUG} (exit 1).                   \\
+  TC14           & ĐẠT              & Stress 60.06s (\code{cap=4096}): \code{2,263,096} gói (\code{138.13 MB}); 15.04s (\code{cap=1000} lẻ): \code{529,848} gói (\code{32.34 MB}); \code{errors=0}, \code{dmesg} sạch. \\ \hline
+  TC15           & ĐẠT              & 15A (bỏ mutex): TC12 FAIL dòng 922, TC14 bắt \code{144} lỗi + dư \code{+310,815} gói. 15B (giữ spinlock): \code{run\_tests.sh} STEP 6 bắt \code{BUG} (exit 1).                   \\
 \end{longtable}
 }
 
 \begin{table}[H]
   \centering
   \footnotesize
-  \caption{Số liệu kiểm chứng toàn vẹn dữ liệu Stress Test 4W+4R ở \code{capacity=4096} (60.07s) và \code{capacity=1000} (15.03s).}
+  \caption{Thống kê toàn vẹn dữ liệu kiểm thử tải nặng (4 luồng ghi, 4 luồng đọc) ở \code{capacity=4096} (60.06s) và \code{capacity=1000} (15.04s).}
   \label{tab:stress60}
   \begin{tabular}{|l|r|r|r|r|c|c|}
     \hline
     \rowcolor{tblhead}
     \textbf{Luồng ghi} & \textbf{TX (\code{cap=4096})} & \textbf{RX (\code{cap=4096})} & \textbf{TX (\code{cap=1000})} & \textbf{RX (\code{cap=1000})} & \textbf{\code{sum\_ok}} & \textbf{\code{xor\_ok}} \\
     \hline
-    Writer 0           & 586,743                       & 586,743                       & 108,882                       & 108,882                       & YES                     & YES                     \\ \hline
-    Writer 1           & 574,772                       & 574,772                       & 109,080                       & 109,080                       & YES                     & YES                     \\ \hline
-    Writer 2           & 585,397                       & 585,397                       & 107,616                       & 107,616                       & YES                     & YES                     \\ \hline
-    Writer 3           & 551,921                       & 551,921                       & 109,451                       & 109,451                       & YES                     & YES                     \\ \hline
+    Writer 0           & 565,843                       & 565,843                       & 134,054                       & 134,054                       & YES                     & YES                     \\ \hline
+    Writer 1           & 566,639                       & 566,639                       & 131,950                       & 131,950                       & YES                     & YES                     \\ \hline
+    Writer 2           & 563,863                       & 563,863                       & 132,645                       & 132,645                       & YES                     & YES                     \\ \hline
+    Writer 3           & 566,751                       & 566,751                       & 131,199                       & 131,199                       & YES                     & YES                     \\ \hline
     \rowcolor{gray!10}
-    \textbf{Tổng cộng} & 2,298,833                     & 2,298,833                     & 435,029                       & 435,029                       & YES                     & YES                     \\
+    \textbf{Tổng cộng} & 2,263,096                     & 2,263,096                     & 529,848                       & 529,848                       & YES                     & YES                     \\
     \hline
   \end{tabular}
 \end{table}
 
-\textbf{Nhật ký nhân \code{dmesg} sau toàn bộ phiên nghiệm thu:} Hoàn toàn không xuất hiện bất kỳ thông báo \code{Oops}, \code{BUG}, \code{WARNING} hay cảnh báo \code{lockdep} nào (dòng \code{capacity (32) must be >= 64} là thông báo từ chối tham số hợp lệ của TC01):
+\textbf{Nhật ký nhân \code{dmesg} sau toàn bộ phiên nghiệm thu:}
 \begin{Verbatim}[fontsize=\scriptsize,frame=single]
-  [   62.395557] sbpipe: capacity (32) must be >= 64
-    [   62.840876] sbpipe: loaded 2 devices (/dev/sbpipe0..1), capacity=256 bytes
-    [   63.752482] sbpipe: unloaded
-    [   64.418706] sbpipe: loaded 2 devices (/dev/sbpipe0..1), capacity=4096 bytes
-    [   67.240147] sbpipe: unloaded
-    [   67.860311] sbpipe: loaded 2 devices (/dev/sbpipe0..1), capacity=4096 bytes
-    [  128.796011] sbpipe: unloaded
-    [  129.434903] sbpipe: loaded 2 devices (/dev/sbpipe0..1), capacity=1000 bytes
-    [  145.352193] sbpipe: unloaded
+[  137.603785] sbpipe: loading out-of-tree module taints kernel.
+[  137.612416] sbpipe: capacity (32) must be >= 64
+[  138.030816] sbpipe: loaded 2 devices (/dev/sbpipe0..1), capacity=256 bytes
+[  138.894520] sbpipe: unloaded
+[  139.503089] sbpipe: loaded 2 devices (/dev/sbpipe0..1), capacity=4096 bytes
+[  142.184179] sbpipe: unloaded
+[  142.765376] sbpipe: loaded 2 devices (/dev/sbpipe0..1), capacity=4096 bytes
+[  203.419525] sbpipe: unloaded
+[  204.031108] sbpipe: loaded 2 devices (/dev/sbpipe0..1), capacity=1000 bytes
+[  219.887432] sbpipe: unloaded
 \end{Verbatim}
+
+\textbf{Giải thích log \code{dmesg}:} Dòng \code{loading out-of-tree module taints kernel} là thông báo chuẩn của nhân khi nạp module ngoài cây nguồn lần đầu (không phải lỗi). Dòng \code{capacity (32) must be >= 64} xác nhận cơ chế từ chối tham số biên của TC01 (\code{-EINVAL}). Bốn cặp \code{loaded}/\code{unloaded} kế tiếp tương ứng lần lượt với: kiểm tra \code{capacity=256} (\code{STEP 1}), 11 bài test chức năng + kiểm tra \code{rmmod} (\code{STEP 2--3}), stress test 60s ở \code{capacity=4096} (\code{STEP 4a}, từ \code{142.7s} đến \code{203.4s}), và stress test 15s ở \code{capacity=1000} lẻ (\code{STEP 4b}, từ \code{204.0s} đến \code{219.8s}). Tuyệt đối không xuất hiện bất kỳ \code{Oops}, \code{BUG}, \code{WARNING} hay cảnh báo \code{lockdep} nào.
 
 % ===================== 6. MỘT LỖI ĐÃ GẶP =====================
 \section{Phân tích lỗi đồng thời đối chứng}
 \label{sec:bugs}
 
-Để kiểm chứng năng lực phát hiện lỗi thực tế của bộ kiểm thử, nhánh \code{fault-injection} xây dựng hai biến thể driver cố ý vi phạm quy tắc đồng bộ hóa ngay trên cùng nền mã nguồn driver cuối và chạy kiểm tra trực tiếp bằng bộ công cụ ở Mục~4.
+Để kiểm chứng năng lực phát hiện lỗi thực tế của bộ kiểm thử theo đúng nguyên tắc đối chứng có kiểm soát, nhánh \code{fault-injection} (tách trực tiếp từ driver hoàn chỉnh \code{b534154}) xây dựng hai biến thể chỉ thay đổi đúng một biến số đồng bộ hóa ở mỗi kịch bản và chạy kiểm tra bằng bộ công cụ ở Mục~4.
 
-\subsection{Kịch bản A: Tranh chấp dữ liệu khi bỏ khóa mutex}
+\subsection{Kịch bản A: Tranh chấp dữ liệu và mất EOF khi bỏ mutex}
+\begin{subbody}
+  \hspace*{\parindent}\textbf{Hiện tượng quan sát và cách truy vết dòng mã lỗi:} Khi thay \code{mutex\_lock}, \code{mutex\_lock\_interruptible} và \code{mutex\_unlock} bằng hàm rỗng (\code{fi\_nop\_lock}, commit \code{254ac9d}) và thực thi trên QEMU 4 vCPU:
+  \begin{itemize}
+    \item \textbf{TC12 (\code{test\_sbpipe} bài \#11):} Toàn bộ 10 bài kiểm thử đơn luồng và ca biên đầu đều đạt, nhưng thất bại ngay ở bài đa luồng \#11 tại \code{tests/test\_sbpipe.c:922} (\code{[FAIL] no byte interleaving inside 64B frame (line 922)}, tổng kết \code{10 PASSED, 1 FAILED}). Đối chiếu sang \code{driver/sbpipe.c} (commit \code{254ac9d}), vị trí gây đan xen byte nằm tại \code{sbpipe\_ring\_push()} (dòng 43--52): khi không giữ \code{dev->lock}, nhiều luồng ghi cùng đọc một giá trị \code{dev->tail} cũ và chép đè mảng \code{dev->buf}.
+    \item \textbf{TC14 (\code{stress\_sbpipe} 10 giây):} Thất bại với 144 lỗi (Bảng~\ref{tab:finolock}), phơi bày ba cơ chế lỗi đồng thời:
+          \begin{enumerate}
+            \item \textbf{Đan xen làm rách khung tin (140 lỗi):} Luồng đọc phát hiện \code{ret=-1} (sai \code{magic}) và \code{ret=-3} (sai mã kiểm tra FNV-1a) khi hai phép \code{memcpy} trong \code{sbpipe\_ring\_push()} (dòng 43--52) hoặc thao tác \code{copy\_to\_user()} tại \code{sbpipe\_read()} (dòng 141--142) cắt ngang nhau giữa khung 64B.
+            \item \textbf{Đọc trùng và ghi đè trọn ô 64B (\code{+310,815} gói dư ròng):} Ở mỗi luồng ghi, $\text{RX} - \text{TX} = N_{\text{đọc trùng}} - N_{\text{bị mất}}$. Vì \code{4096} chia hết cho \code{64}, hai writer đọc trùng \code{tail} thường ghi đè trọn gói 64B hợp lệ (làm mất gói âm thầm không sinh lỗi FNV-1a), trong khi nhiều reader tại \code{sbpipe\_read()} (dòng 139--147) cùng đọc một ô \code{dev->head} trước khi \code{sbpipe\_ring\_consume()} kịp dịch chỉ số, khiến \code{sum\_ok=NO, xor\_ok=NO} ở cả 4 writer.
+            \item \textbf{Bế tắc mất EOF lúc kết thúc (4 lỗi \code{err=110 / ETIMEDOUT}):} Cả 4 luồng đọc bị treo khi các writer đóng tệp và được \code{pthread\_timedjoin\_np(3s)} thu hồi, do phép tăng/giảm \code{dev->writers} không khóa ở \code{sbpipe\_open()} (dòng 82) và \code{sbpipe\_release()} (dòng 97) bị mất cập nhật trên đa lõi.
+          \end{enumerate}
+    \item Trong suốt phiên lỗi này, \code{dmesg} vẫn hoàn toàn sạch (chỉ gồm thông báo nạp module ngoài cây nguồn và 2 cặp \code{loaded}/\code{unloaded} từ \code{76.5s} đến \code{106.1s}), chứng minh tính thiết yếu của kiểm thử toàn vẹn gói tin và giám sát treo ở không gian người dùng.
+  \end{itemize}
 
-\textbf{Hiện tượng quan sát và cách truy vết dòng mã lỗi:} Khi thay \code{mutex\_lock}, \code{mutex\_lock\_interruptible} và \code{mutex\_unlock} bằng hàm rỗng (\code{fi\_nop\_lock}) và thực thi trên QEMU 4 vCPU:
-\begin{itemize}
-  \item \textbf{TC12 (\code{test\_sbpipe} bài \#11):} Thất bại ngay tại \code{tests/test\_sbpipe.c:920} (\code{[FAIL] valid writer tag (line 920)}, \code{10 PASSED, 1 FAILED}), nơi luồng đọc kiểm tra ký tự đầu khung 64B phải thuộc \code{'A'..'D'}. Đối chiếu ngược sang nhánh ghi $\le 64$B trong \code{driver/sbpipe.c}, vị trí gây hỏng dữ liệu nằm tại \code{sbpipe\_write()} gọi \code{sbpipe\_ring\_push()} (dòng 44--52): khi không giữ \code{dev->lock}, nhiều luồng ghi cùng đọc một giá trị \code{dev->tail} cũ và chép đè mảng \code{dev->buf}.
-  \item \textbf{TC14 (\code{stress\_sbpipe} 10 giây):} Thất bại với \emph{265 lỗi} (Bảng~\ref{tab:finolock}), phơi bày ba cơ chế lỗi đồng thời:
-        \begin{enumerate}
-          \item \emph{Đan xen làm rách khung tin (261 lỗi):} Luồng đọc phát hiện \code{ret=-1} (sai \code{magic}) và \code{ret=-3} (sai mã kiểm tra FNV-1a) khi hai phép \code{memcpy} trong \code{sbpipe\_ring\_push()} hoặc thao tác \code{copy\_to\_user()} tại \code{sbpipe\_read()} (dòng 131--132) cắt ngang nhau giữa khung 64B.
-          \item \emph{Đọc trùng và ghi đè trọn ô 64B (\code{+394,718} gói dư ròng):} Ở mỗi luồng ghi, chênh lệch $\text{RX} - \text{TX} = N_{\text{đọc trùng}} - N_{\text{bị mất}}$. Nguyên nhân khả dĩ phù hợp với số liệu (\code{sum\_ok=NO, xor\_ok=NO} ở cả 4 writer dù chỉ có 261 gói lỗi mã băm) là do \code{4096} chia hết cho \code{64}: các chỉ số \code{head}, \code{tail} luôn căn theo ô 64B nên hai writer đọc trùng \code{tail} thường ghi đè trọn vẹn một gói 64B hợp lệ lên gói vừa ghi (làm mất gói âm thầm mà không sinh lỗi FNV-1a), trong khi nhiều reader tại \code{sbpipe\_read()} (dòng 129--137) cùng đọc một ô \code{dev->head} trước khi \code{sbpipe\_ring\_consume()} kịp dịch chỉ số.
-          \item \emph{Bế tắc mất EOF lúc kết thúc (4 lỗi \code{err=110 / ETIMEDOUT}):} Cả 4 luồng đọc bị treo khi các writer đóng tệp và được \code{pthread\_timedjoin\_np(3s)} thu hồi. Nguyên nhân khả dĩ nằm tại phép tăng/giảm \code{dev->writers} không khóa ở \code{sbpipe\_open()} (dòng 72) và \code{sbpipe\_release()} (dòng 87) bị mất cập nhật trên đa lõi, khiến \code{dev->writers} không về \code{0} (hoặc trượt tín hiệu đánh thức \code{read\_wq}).
-        \end{enumerate}
-  \item Trong suốt phiên lỗi này, \code{dmesg} vẫn \emph{hoàn toàn sạch} (chỉ gồm 4 dòng nạp/gỡ module), chứng minh tính thiết yếu của kiểm thử toàn vẹn gói tin và giám sát treo ở không gian người dùng.
-\end{itemize}
+  \begin{table}[H]
+    \begin{adjustwidth}{0.65cm}{0pt}
+      \centering
+      \footnotesize
+      \caption{Thống kê sai lệch dữ liệu kiểm thử tải nặng 10 giây khi vô hiệu hóa khóa \code{mutex}.}
+      \label{tab:finolock}
+      \begin{tabular}{|l|r|r|r|c|c|}
+        \hline
+        \rowcolor{tblhead}
+        \textbf{Luồng ghi} & \textbf{Gói gửi (TX)} & \textbf{Gói nhận (RX)} & \textbf{Chênh lệch (RX $-$ TX)} & \textbf{\code{sum\_ok}} & \textbf{\code{xor\_ok}} \\
+        \hline
+        Writer 0           & 122,794               & 127,636                & $+4,842$                        & NO                      & NO                      \\ \hline
+        Writer 1           & 122,641               & 184,304                & $+61,663$                       & NO                      & NO                      \\ \hline
+        Writer 2           & 123,375               & 248,222                & $+124,847$                      & NO                      & NO                      \\ \hline
+        Writer 3           & 122,572               & 242,035                & $+119,463$                      & NO                      & NO                      \\ \hline
+        \rowcolor{gray!10}
+        \textbf{Tổng cộng} & 491,382               & 802,197                & $+310,815$                      & NO                      & NO                      \\
+        \hline
+      \end{tabular}
+    \end{adjustwidth}
+  \end{table}
 
-\begin{table}[H]
-  \centering
-  \footnotesize
-  \caption{Kết quả chạy tải nặng 10 giây khi vô hiệu hóa khóa \code{mutex} (\code{logs/fi\_nolock\_stress.log}).}
-  \label{tab:finolock}
-  \begin{tabular}{|l|r|r|r|c|c|}
-    \hline
-    \rowcolor{tblhead}
-    \textbf{Luồng ghi} & \textbf{Gói gửi (TX)} & \textbf{Gói nhận (RX)} & \textbf{Chênh lệch (RX $-$ TX)} & \textbf{\code{sum\_ok}} & \textbf{\code{xor\_ok}} \\
-    \hline
-    Writer 0           & 162,410               & 253,999                & $+91,589$                       & NO                      & NO                      \\ \hline
-    Writer 1           & 163,152               & 418,662                & $+255,510$                      & NO                      & NO                      \\ \hline
-    Writer 2           & 156,192               & 177,840                & $+21,648$                       & NO                      & NO                      \\ \hline
-    Writer 3           & 162,729               & 188,700                & $+25,971$                       & NO                      & NO                      \\ \hline
-    \rowcolor{gray!10}
-    \textbf{Tổng cộng} & 644,483               & 1,039,201              & $+394,718$                      & NO                      & NO                      \\
-    \hline
-  \end{tabular}
-\end{table}
+  \textbf{Biện pháp khắc phục:} Xóa bỏ các macro giả lập khóa rỗng, khôi phục \code{dev->lock} bảo vệ toàn bộ truy cập vào \code{buf}, \code{head}, \code{tail}, \code{len}, \code{writers}. Sau khi sửa, TC12 và TC14 đều đạt tuyệt đối với \code{errors=0}.
+\end{subbody}
 
-\textbf{Biện pháp khắc phục:} Xóa bỏ các macro giả lập khóa rỗng, khôi phục \code{dev->lock} bảo vệ toàn bộ truy cập vào \code{buf}, \code{head}, \code{tail}, \code{len}, \code{writers}. Sau khi sửa, TC12 và TC14 đều đạt tuyệt đối với \code{errors=0}.
-
-\subsection{Kịch bản B: Lỗi ngủ trong ngữ cảnh nguyên tử khi giữ spinlock}
-
-\textbf{Hiện tượng và phát hiện tự động qua \code{run\_tests.sh}:} Trong biến thể B, lời gọi \code{copy\_to\_user()} ở \code{sbpipe\_read()} được bọc giữa cặp \code{spin\_lock(\&fi\_slock)} / \code{spin\_unlock(\&fi\_slock)}. Khi chạy trực tiếp \code{\textasciitilde/run\_tests.sh 2} (\code{logs/fi\_spinlock\_run.log}), toàn bộ 11 bài kiểm thử chức năng và 2 bài tải nặng ở không gian người dùng đều báo \code{PASS} (do các trang nhớ đệm đang sẵn trong RAM nên chưa xảy ra ngủ thực tế), nhưng bước quét \code{dmesg} tại \code{STEP 6} lập tức bắt được cảnh báo của \code{CONFIG\_DEBUG\_ATOMIC\_SLEEP} và \code{lockdep} từ tiến trình \code{test\_sbpipe} và đánh trượt bộ kiểm thử (\code{SOME TESTS FAILED}, mã thoát \code{1})~\cite{kerneldoc}:
+\subsection{Kịch bản B: Lỗi ngủ sai ngữ cảnh khi giữ spinlock qua copy\_to\_user()}
+\begin{subbody}
+  \hspace*{\parindent}\textbf{Hiện tượng và phát hiện tự động qua \code{run\_tests.sh}:} Trong biến thể B (commit \code{693b289}), lời gọi \code{copy\_to\_user()} ở \code{sbpipe\_read()} được bọc giữa cặp \code{spin\_lock(\&fi\_slock)} / \code{spin\_unlock(\&fi\_slock)}. Khi chạy \code{\textasciitilde/run\_tests.sh 2} (\code{logs/fi\_spinlock\_run.log}), toàn bộ 11/11 bài kiểm thử chức năng (\code{11 PASSED, 0 FAILED}) và cả 2 bài kiểm thử tải nặng ở không gian người dùng đều báo \code{PASS} (do các trang nhớ đệm đang sẵn trong RAM nên chưa xảy ra ngủ thực tế), nhưng bước quét \code{dmesg} tại \code{STEP 6} lập tức bắt được cảnh báo của \code{CONFIG\_DEBUG\_ATOMIC\_SLEEP} và \code{lockdep} từ tiến trình \code{test\_sbpipe} và đánh trượt bộ kiểm thử (\code{SOME TESTS FAILED}, mã thoát \code{1})~\cite{kerneldoc}:
 \begin{Verbatim}[fontsize=\scriptsize,frame=single]
-  [  697.548764] BUG: sleeping function called from invalid context at include/linux/uaccess.h:174
-  [  697.549554] in_atomic(): 1, irqs_disabled(): 0, non_block: 0, pid: 1677, name: test_sbpipe
-  [  697.549848]  #0: ffffb92eb209f568 (&dev->lock){+.+.}-{3:3}, at: sbpipe_read+0xb4/0x3f0 [sbpipe]
-  [  697.550913]  #1: ffffb92eb209f048 (fi_slock){+.+.}-{2:2}, at: sbpipe_read+0x1d0/0x3f0 [sbpipe]
-  [  697.551756]  sbpipe_read+0x1f8/0x3f0 [sbpipe]
-  [  697.552165] [ BUG: Invalid wait context ]
-  [  697.552534] ffff440f0b328b98 (&mm->mmap_lock){++++}-{3:3}, at: __might_fault+0x38/0x80
+[  115.841447] BUG: sleeping function called from invalid context at include/linux/uaccess.h:174
+[  115.841799] in_atomic(): 1, irqs_disabled(): 0, non_block: 0, pid: 1161, name: test_sbpipe
+[  115.842106]  #0: ffffa61494b80568 (&dev->lock){+.+.}-{3:3}, at: sbpipe_read+0xb4/0x3f0 [sbpipe]
+[  115.843506]  #1: ffffa61494b80048 (fi_slock){+.+.}-{2:2}, at: sbpipe_read+0x1d0/0x3f0 [sbpipe]
+[  115.844426]  sbpipe_read+0x1f8/0x3f0 [sbpipe]
+[  115.844830] [ BUG: Invalid wait context ]
+[  115.845342] ffff030b050e3598 (&mm->mmap_lock){++++}-{3:3}, at: __might_fault+0x38/0x80
 \end{Verbatim}
 
-\textbf{Truy vết chính xác dòng mã bằng \code{faddr2line} và cách sửa:} Chạy công cụ \code{scripts/faddr2line} của cây nguồn Linux 5.15.163 trên tệp \code{sbpipe.ko} của Kịch bản~B ánh xạ trực tiếp cả ba địa chỉ về đúng dòng lấy khóa \code{mutex} (dòng 110), vị trí giữ \code{spinlock} và lời gọi \code{copy\_to\_user()} tại \code{driver/sbpipe.c:136}:
-\begin{Verbatim}[fontsize=\scriptsize,frame=single]
-  $ CROSS_COMPILE=aarch64-linux-gnu- ~/linux-5.15.163/scripts/faddr2line driver/sbpipe.ko \
-  sbpipe_read+0xb4/0x3f0 sbpipe_read+0x1d0/0x3f0 sbpipe_read+0x1f8/0x3f0
-  sbpipe_read+0xb4/0x3f0:  sbpipe_read at driver/sbpipe.c:110 (discriminator 1)
-  sbpipe_read+0x1d0/0x3f0: sbpipe_read at driver/sbpipe.c:136
-  sbpipe_read+0x1f8/0x3f0: copy_to_user at include/linux/uaccess.h:200
-  (inlined by) sbpipe_read at driver/sbpipe.c:136
-\end{Verbatim}
-\textbf{Biện pháp khắc phục:} Loại bỏ \code{fi\_slock} khỏi \code{sbpipe\_read()}, chỉ sử dụng khóa ngủ \code{struct mutex dev->lock} bao quanh \code{copy\_to\_user()} như thiết kế ở Mục~3. Sau khi biên dịch lại và chạy \code{run\_tests.sh 60}, \code{STEP 6} xác nhận \code{dmesg} sạch hoàn toàn (\code{0 BUG/WARNING/lockdep}).
+  \textbf{Giải thích log lỗi kernel:} Trường \code{in\_atomic(): 1} cho biết nhân đang cấm chuyển ngữ cảnh do giữ \code{spinlock} \code{\#1: fi\_slock} (sau \code{\#0: \&dev->lock}). Tại \code{sbpipe\_read+0x1f8/0x3f0}, \code{copy\_to\_user()} gọi \code{\_\_might\_fault()} kiểm tra khả năng lấy khóa ngủ \code{\&mm->mmap\_lock} (cấp \code{\{3:3\}} $>$ cấp spinlock \code{\{2:2\}}), kích hoạt \code{BUG: sleeping function} và \code{[ BUG: Invalid wait context ]} của \code{lockdep} (sau lần đầu \code{lockdep} tự tắt, còn \code{CONFIG\_DEBUG\_ATOMIC\_SLEEP} in lặp lại theo chu kỳ $\approx 1$ lần/giây; ở cuối Phụ lục~B.2, lệnh \code{grep} của \code{STEP 6} lọc in lại các dòng khớp lỗi trước khi kết luận \code{SOME TESTS FAILED}).
+
+  \textbf{Truy vết chính xác dòng mã và cách sửa:} Chạy \code{scripts/faddr2line} trên tệp \code{driver/sbpipe.ko} của commit \code{693b289} ánh xạ trực tiếp ba địa chỉ \code{sbpipe\_read+0xb4/0x3f0}, \code{+0x1d0/0x3f0} và \code{+0x1f8/0x3f0} lần lượt về \code{driver/sbpipe.c:111} (lấy \code{dev->lock}), \code{driver/sbpipe.c:139} (giữ \code{fi\_slock}) và lời gọi \code{copy\_to\_user()} tại \code{driver/sbpipe.c:139}. Loại bỏ \code{fi\_slock}, chỉ dùng khóa ngủ \code{struct mutex dev->lock} như Mục~3 sẽ khắc phục triệt để (\code{dmesg} sạch \code{0 BUG/WARNING/lockdep}).
+\end{subbody}
 
 % ===================== 7. TÀI LIỆU THAM KHẢO =====================
 \section{Tài liệu tham khảo}
@@ -682,13 +712,13 @@ Khi thực thi \code{\textasciitilde/run\_tests.sh 60} trên máy ảo QEMU ARM6
 \begin{thebibliography}{9}
 
   \bibitem{ldd3}
-  J.~Corbet, A.~Rubini, and G.~Kroah-Hartman, \emph{Linux Device Drivers}, 3rd~ed.\ Sebastopol, CA, USA: O'Reilly Media, 2005, ch.~3 (\emph{Char Drivers}, pp.~42--72), ch.~5 (\emph{Concurrency and Race Conditions}, pp.~106--134), and ch.~6 (\emph{Advanced Char Driver Operations}, pp.~147--171).
+  J.~Corbet, A.~Rubini, and G.~Kroah-Hartman, Linux Device Drivers, 3rd~ed.\ Sebastopol, CA, USA: O'Reilly Media, 2005, ch.~3 (Char Drivers, pp.~42--72), ch.~5 (Concurrency and Race Conditions, pp.~106--134), and ch.~6 (Advanced Char Driver Operations, pp.~147--171).
 
   \bibitem{kerneldoc}
-  The Kernel Development Community, \emph{The Linux Kernel 5.15 Documentation}: ``Unreliable Guide To Locking,'' ``Runtime locking correctness validator,'' ``Linux Kernel Memory Barriers,'' and ``Driver Basics (Wait queues and Wake events),'' along with Linux v5.15.163 source \code{fs/open.c} (\code{stream\_open()}, lines 1452--1468), 2021. [Online]. Available: \url{https://www.kernel.org/doc/html/v5.15/}
+  The Kernel Development Community, The Linux Kernel 5.15 Documentation: ``Unreliable Guide To Locking,'' ``Runtime locking correctness validator,'' ``Linux Kernel Memory Barriers,'' and ``Driver Basics (Wait queues and Wake events),'' along with Linux v5.15.163 source \code{fs/open.c} (\code{stream\_open()}, lines 1452--1468), 2021. [Online]. Available: \url{https://www.kernel.org/doc/html/v5.15/}
 
   \bibitem{simplebuf}
-  Bộ môn Hệ thống nhúng và Điều khiển tự động, Mã nguồn mẫu \code{simplebuf.c} (Bài thực hành số 4--5, học phần \emph{Lập trình điều khiển thiết bị}), Trường Đại học Công nghệ --- ĐHQGHN, 2026.
+  Bộ môn Hệ thống nhúng và Điều khiển tự động, Mã nguồn mẫu \code{simplebuf.c} (Bài thực hành số 4--5, học phần Lập trình điều khiển thiết bị), Trường Đại học Công nghệ --- ĐHQGHN, 2026.
 
 \end{thebibliography}
 \endgroup
@@ -702,28 +732,28 @@ Khi thực thi \code{\textasciitilde/run\_tests.sh 60} trên máy ảo QEMU ARM6
 Phụ lục này đính kèm nguyên văn, không chỉnh sửa toàn bộ đầu ra của lần chạy kiểm thử nghiệm thu cuối cùng (\code{tests/run\_tests.sh 60}) cùng kết quả \code{dmesg} trên nhánh \code{master}.
 
 \appbox{Tệp log nghiệm thu cuối cùng (nhánh master)}{logs/sbpipe\_test\_60s.log}
-\VerbatimInput[fontsize=\fontsize{7}{8.4}\selectfont,frame=single,rulecolor=\color{codeframe}]{../logs/sbpipe_test_60s.log}
+\VerbatimInput[fontsize=\fontsize{6.6}{7.6}\selectfont,framesep=4pt,frame=single,rulecolor=\color{codeframe}]{../logs/sbpipe_test_60s.log}
 
 \newpage
 \section{Nhật ký kiểm thử các kịch bản tiêm lỗi}
 
 Phụ lục này đính kèm nguyên văn đầu ra kiểm thử và nhật ký \code{dmesg} của hai biến thể driver cố ý gây lỗi trên nhánh \code{fault-injection} (đối chứng cho TC15A và TC15B tại Mục~\ref{sec:bugs}).
 
-\subsection*{B.1. Kịch bản A --- Vô hiệu hóa khóa mutex}
+\subsection*{B.1. Nhật ký Kịch bản A --- Vô hiệu hóa khóa mutex}
 
 \appbox{1. Kiểm thử chức năng khi bỏ khóa mutex}{logs/fi\_nolock\_func.log}
-\VerbatimInput[fontsize=\fontsize{7}{8.4}\selectfont,frame=single,rulecolor=\color{codeframe}]{../logs/fi_nolock_func.log}
+\VerbatimInput[fontsize=\fontsize{6.6}{7.6}\selectfont,framesep=4pt,frame=single,rulecolor=\color{codeframe}]{../logs/fi_nolock_func.log}
 
 \appbox{2. Stress test 10 giây khi bỏ khóa mutex}{logs/fi\_nolock\_stress.log}
-\VerbatimInput[fontsize=\fontsize{7}{8.4}\selectfont,frame=single,rulecolor=\color{codeframe}]{../logs/fi_nolock_stress.log}
+\VerbatimInput[fontsize=\fontsize{6.6}{7.6}\selectfont,framesep=4pt,frame=single,rulecolor=\color{codeframe}]{../logs/fi_nolock_stress.log}
 
 \appbox{3. Nhật ký nhân dmesg khi bỏ khóa mutex}{logs/fi\_nolock\_dmesg.log}
-\VerbatimInput[fontsize=\fontsize{7}{8.4}\selectfont,frame=single,rulecolor=\color{codeframe}]{../logs/fi_nolock_dmesg.log}
+\VerbatimInput[fontsize=\fontsize{6.6}{7.6}\selectfont,framesep=4pt,frame=single,rulecolor=\color{codeframe}]{../logs/fi_nolock_dmesg.log}
 
 \newpage
-\subsection*{B.2. Kịch bản B --- Giữ spinlock qua copy\_to\_user() chạy qua run\_tests.sh}
+\subsection*{B.2. Nhật ký Kịch bản B --- Giữ spinlock qua copy\_to\_user()}
 
-\appbox{Đầu ra run\_tests.sh 2 và dmesg bắt lỗi atomic sleep / lockdep}{logs/fi\_spinlock\_run.log}
-\VerbatimInput[fontsize=\fontsize{7}{8.4}\selectfont,frame=single,rulecolor=\color{codeframe}]{../logs/fi_spinlock_run.log}
+\appbox{Đầu ra nguyên văn run\_tests.sh 2 và dmesg bắt lỗi atomic sleep / lockdep}{logs/fi\_spinlock\_run.log}
+\VerbatimInput[fontsize=\fontsize{6.4}{7.3}\selectfont,framesep=4pt,frame=single,rulecolor=\color{codeframe}]{../logs/fi_spinlock_run.log}
 
 \end{document}
