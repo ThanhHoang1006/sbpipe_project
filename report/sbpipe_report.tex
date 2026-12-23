@@ -441,81 +441,107 @@ Bộ kiểm thử gồm 15 kịch bản (TC01--TC15) bao phủ toàn bộ đặc
   \setlength{\LTpost}{4pt}
   \setlength{\LTleft}{0.65cm}
   \setlength{\LTright}{0pt}
-  \begin{longtable}{|C{0.95cm}|L{2.25cm}|L{2.25cm}|L{4.45cm}|L{4.35cm}|}
+  \begin{longtable}{|C{0.95cm}|L{2.25cm}|L{2.25cm}|L{4.80cm}|L{4.70cm}|}
     \caption{Đặc tả các kịch bản kiểm thử (\code{TC01--TC15}) của driver \code{sbpipe}.}
     \label{tab:testcases}                                                                                                                                                                                                                                                                                                                                                                              \\
     \hline
     \rowcolor{tblhead}
-    \textbf{Mã}                                                                                                                                                               & \textbf{Yêu cầu đặc tả}                                                       & \textbf{Điều kiện đầu}                                        & \textbf{Các bước thực hiện} & \textbf{Kết quả mong đợi / Tiêu chí Đạt} \\
+    \textbf{Mã} & \textbf{Yêu cầu đặc tả} & \textbf{Điều kiện đầu} & \textbf{Các bước thực hiện} & \textbf{Kết quả mong đợi / Tiêu chí Đạt} \\
     \hline
     \endfirsthead
     \hline
     \rowcolor{tblhead}
-    \textbf{Mã}                                                                                                                                                               & \textbf{Yêu cầu đặc tả}                                                       & \textbf{Điều kiện đầu}                                        & \textbf{Các bước thực hiện} & \textbf{Kết quả mong đợi / Tiêu chí Đạt} \\
+    \textbf{Mã} & \textbf{Yêu cầu đặc tả} & \textbf{Điều kiện đầu} & \textbf{Các bước thực hiện} & \textbf{Kết quả mong đợi / Tiêu chí Đạt} \\
     \hline
     \endhead
     \hline
     \endfoot
 
-    \textbf{TC01}                                                                                                                                                             & Cấu trúc \#1--\#3 (\code{sbpipe.ko}, 2 thiết bị, \code{capacity})             & Module chưa nạp, xóa sạch \code{dmesg}.                       &
-    1) \code{insmod capacity=32}. 2) \code{insmod capacity=256}, chạy \code{--check-cap 256} trên cả 2 thiết bị, \code{rmmod}. 3) \code{insmod} mặc định.                     &
-    Bước 1 bị từ chối (\code{-EINVAL}); bước 2 ghi đầy \& đọc cạn đúng 256B ở cả 2 thiết bị; bước 3 tạo \code{sbpipe0..1} mặc định 4096B.                                                                                                                                                                                                                                                              \\ \hline
+    \textbf{TC01} & Cấu trúc 1--3 (\code{sbpipe.ko}, 2 thiết bị, \code{capacity}) & Module chưa nạp, xóa sạch \code{dmesg}. &
+    1) Nạp \code{insmod capacity=32}.\newline
+    2) Nạp \code{capacity=256}, chạy \code{--check-cap 256} ở cả 2 thiết bị, \code{rmmod}.\newline
+    3) Nạp \code{insmod} mặc định. &
+    1) Bị từ chối (\code{-EINVAL}).\newline
+    2) Ghi đầy \& đọc cạn đúng 256B ở cả 2 thiết bị.\newline
+    3) Tạo \code{sbpipe0..1} mặc định 4096B. \\ \hline
 
-    \textbf{TC02}                                                                                                                                                             & \code{read()} có dữ liệu; ring buffer quay vòng                               & \code{sbpipe0} rỗng, \code{cap=4096} (bài \#1).               &
-    Ghi 10B \code{"ABCDEFGHIJ"}, đọc 4B rồi đọc 10B. Sau đó lặp 20 vòng ghi/đọc 500B (10.000B $> 2\times 4096$B).                                                             &
-    Đọc 4B ra \code{"ABCD"}, lần sau trả 6B \code{"EFGHIJ"}; cả 20 vòng quay vòng đều \code{memcmp == 0}.                                                                                                                                                                                                                                                                                              \\ \hline
+    \textbf{TC02} & \code{read()} có dữ liệu; ring buffer quay vòng & \code{sbpipe0} rỗng, \code{cap=4096} (bài 1). &
+    1) Ghi 10B \code{"ABCDEFGHIJ"}, đọc 4B rồi đọc 10B.\newline
+    2) Lặp 20 vòng ghi/đọc 500B (10.000B $> 2\times 4096$B). &
+    1) Đọc 4B ra \code{"ABCD"}, lần kế trả 6B \code{"EFGHIJ"}.\newline
+    2) Cả 20 vòng quay vòng đều \code{memcmp == 0}. \\ \hline
 
-    \textbf{TC03}                                                                                                                                                             & Cấu trúc \#4 (\code{stream\_open}, \code{lseek})                              & Module đã nạp (bài \#2).                                      &
-    Mở \code{/dev/sbpipe0}, gọi \code{lseek(fd, 0, SEEK\_SET)}.                                                                                                               &
-    Trả về \code{-1} và \code{errno == ESPIPE}.                                                                                                                                                                                                                                                                                                                                                        \\ \hline
+    \textbf{TC03} & Cấu trúc 4 (\code{stream\_open}, \code{lseek}) & Module đã nạp (bài 2). &
+    Mở \code{/dev/sbpipe0}, gọi \code{lseek(fd, 0, SEEK\_SET)}. &
+    Trả về \code{-1} và \code{errno == ESPIPE}. \\ \hline
 
-    \textbf{TC04}                                                                                                                                                             & \code{read()} rỗng, hết writer $\to$ trả 0 (EOF)                              & \code{sbpipe0} rỗng (bài \#3).                                &
-    Mở \code{rfd}, \code{wfd}; ghi \code{"EOF\_CHECK"} (9B); đóng \code{wfd}; gọi \code{read()} 2 lần liên tiếp.                                                              &
-    Lần 1 trả 9B khớp chuỗi; lần 2 trả về \code{0} (EOF) ngay lập tức.                                                                                                                                                                                                                                                                                                                                 \\ \hline
+    \textbf{TC04} & \code{read()} rỗng, hết writer $\to$ trả 0 (EOF) & \code{sbpipe0} rỗng (bài 3). &
+    1) Mở \code{rfd}, \code{wfd}; ghi \code{"EOF\_CHECK"} (9B) rồi đóng \code{wfd}.\newline
+    2) Gọi \code{read()} 2 lần liên tiếp. &
+    1) Lần đọc 1 trả đủ 9B khớp chuỗi.\newline
+    2) Lần đọc 2 trả về \code{0} (EOF) ngay lập tức. \\ \hline
 
-    \textbf{TC05}                                                                                                                                                             & \code{read()} rỗng, còn writer $\to$ ngủ \& tỉnh dậy                          & \code{sbpipe0} rỗng, mở \code{rfd}, \code{wfd} (bài \#4).     &
-    A) Tạo thread \code{read()}, đợi 100ms kiểm tra \code{done==0}, ghi \code{"WAKE"}. B) Tạo thread \code{read()} 2, đợi 100ms, đóng \code{wfd} cuối.                        &
-    Phần A tỉnh dậy nhận đủ 4B \code{"WAKE"}; Phần B tỉnh dậy với \code{ret == 0} (EOF).                                                                                                                                                                                                                                                                                                               \\ \hline
+    \textbf{TC05} & \code{read()} rỗng, còn writer $\to$ ngủ \& tỉnh dậy & \code{sbpipe0} rỗng, mở \code{rfd}, \code{wfd} (bài 4). &
+    A) Tạo thread \code{read()}, đợi 100ms (\code{done==0}), ghi \code{"WAKE"}.\newline
+    B) Tạo thread \code{read()} 2, đợi 100ms, đóng \code{wfd} cuối. &
+    A) Tỉnh dậy nhận đủ 4B \code{"WAKE"}.\newline
+    B) Tỉnh dậy với \code{ret == 0} (EOF). \\ \hline
 
-    \textbf{TC06}                                                                                                                                                             & \code{write()} đầy $\to$ ngủ; còn chỗ $\to$ lưu tối đa; $\le 64$B nguyên khối & Đổ đầy 4096B vào \code{sbpipe0} (bài \#5).                    &
-    A) Đọc 32B, tạo thread ghi 64B, sau 100ms vẫn ngủ, đọc tiếp 32B. B) Đổ đầy lại, thread ghi 512B ngủ; đọc 200B; đọc 120B rồi gọi \code{write(312)}; đọc/ghi nốt 192B còn lại. &
-    A) Tỉnh khi đủ 64B trống, trả 64. B) Đang đầy thì ngủ, trống 200B tỉnh và trả ngay 200; khi trống sẵn 120B trả ngay 120; toàn bộ 512B khớp 100\%.                                                                                                                                                                                                                                                  \\ \hline
+    \textbf{TC06} & \code{write()} đầy $\to$ ngủ; còn chỗ $\to$ lưu tối đa; $\le 64$B nguyên khối & Đổ đầy 4096B vào \code{sbpipe0} (bài 5). &
+    A) Đọc 32B, thread ghi 64B ngủ sau 100ms, đọc tiếp 32B.\newline
+    B) Đổ đầy lại, thread ghi 512B ngủ; đọc 200B; đọc 120B rồi \code{write(312)}; đọc/ghi nốt 192B cuối. &
+    A) Tỉnh khi đủ 64B trống, trả 64.\newline
+    B) Đang đầy thì ngủ, trống 200B tỉnh và trả ngay 200; trống sẵn 120B trả ngay 120; đủ 512B khớp 100\%. \\ \hline
 
-    \textbf{TC07}                                                                                                                                                             & \code{O\_NONBLOCK} $\to$ \code{-EAGAIN}; ghi tối đa chỗ trống                 & Mở \code{rfd}, \code{wfd} cờ \code{O\_NONBLOCK} (bài \#6).    &
-    Đọc rỗng; đổ đầy 4096B rồi ghi tiếp; đọc 32B rồi gọi \code{write(64)}, \code{write(100)} ($>64$B) và \code{write(100)} lần 2.                                             &
-    Đọc rỗng, ghi đầy, \code{write(64)} khi trống 32B đều trả \code{-EAGAIN}; \code{write(100)} trả đúng \code{32}; lần kế trả \code{-EAGAIN}.                                                                                                                                                                                                                                                         \\ \hline
+    \textbf{TC07} & \code{O\_NONBLOCK} $\to$ \code{-EAGAIN}; ghi tối đa chỗ trống & Mở \code{rfd}, \code{wfd} cờ \code{O\_NONBLOCK} (bài 6). &
+    1) Đọc khi rỗng; đổ đầy 4096B rồi ghi tiếp.\newline
+    2) Đọc 32B, gọi \code{write(64)}, \code{write(100)} và \code{write(100)} lần 2. &
+    1) Đọc rỗng và ghi đầy đều trả \code{-EAGAIN}.\newline
+    2) \code{write(64)} trả \code{-EAGAIN}; \code{write(100)} trả đúng \code{32}; lần kế trả \code{-EAGAIN}. \\ \hline
 
-    \textbf{TC08}                                                                                                                                                             & Đang ngủ nhận signal $\to$ \code{-ERESTARTSYS}                                & Cài \code{SIGUSR1} không \code{SA\_RESTART} (bài \#7).        &
-    Cho thread ngủ lần lượt ở \code{read()}, \code{write(64B)}, \code{write(512B)}; sau 100ms gửi \code{pthread\_kill(SIGUSR1)}.                                              &
-    Cả 3 trường hợp đều thoát khỏi trạng thái ngủ với \code{ret == -1} và \code{errno == EINTR}.                                                                                                                                                                                                                                                                                                       \\ \hline
+    \textbf{TC08} & Đang ngủ nhận signal $\to$ \code{-ERESTARTSYS} & Cài \code{SIGUSR1} không \code{SA\_RESTART} (bài 7). &
+    Cho thread ngủ lần lượt ở \code{read()}, \code{write(64B)}, \code{write(512B)}; sau 100ms gửi \code{pthread\_kill(SIGUSR1)}. &
+    Cả 3 trường hợp đều thoát khỏi trạng thái ngủ với \code{ret == -1} và \code{errno == EINTR}. \\ \hline
 
-    \textbf{TC09}                                                                                                                                                             & Con trỏ lỗi $\to$ \code{-EFAULT}, buffer không đổi                            & Đã ghi \code{"KEEPME12"} (8B) (bài \#8).                      &
-    Gọi \code{write}/\code{read} với \code{0x10} (16B, 128B, 8B) và vùng \code{mmap} 2 trang vắt qua trang cấm \code{PROT\_NONE} (\code{write} 400B $>256$B, \code{read} 8B). &
-    Mọi lệnh lỗi đều trả \code{-1/EFAULT}; đọc lại còn nguyên 8B \code{"KEEPME12"} và đọc tiếp trả \code{-EAGAIN} (0 byte rác lọt vào).                                                                                                                                                                                                                                                                \\ \hline
+    \textbf{TC09} & Con trỏ lỗi $\to$ \code{-EFAULT}, buffer không đổi & Đã ghi \code{"KEEPME12"} (8B) (bài 8). &
+    1) Gọi \code{write}/\code{read} với \code{0x10} (16B, 128B, 8B).\newline
+    2) Vùng \code{mmap} 2 trang vắt qua trang \code{PROT\_NONE} (\code{write} 400B, \code{read} 8B). &
+    1) Mọi lệnh lỗi đều trả \code{-1} (\code{EFAULT}).\newline
+    2) Đọc lại còn nguyên 8B \code{"KEEPME12"}; đọc tiếp trả \code{-EAGAIN} (0 byte rác). \\ \hline
 
-    \textbf{TC10}                                                                                                                                                             & \code{poll()} sẵn sàng, biên $<64$B \& đánh thức                              & Mở \code{rfd}, \code{wfd} trên \code{sbpipe0} rỗng (bài \#9). &
-    Thử \code{poll(0)} khi rỗng/có dữ liệu/đầy/trống 32B ($<64$B); tạo 3 thread ngủ \code{poll(3000ms)} chờ \code{POLLOUT}, \code{POLLIN}, \code{POLLHUP}.                    &
-    Trống 32B báo \code{POLLOUT} (\code{write(64)} $\to$ \code{-EAGAIN}, \code{write(32)} $\to$ 32); cả 3 thread ngủ và tỉnh đúng sự kiện.                                                                                                                                                                                                                                                             \\ \hline
+    \textbf{TC10} & \code{poll()} sẵn sàng, biên $<64$B \& đánh thức & Mở \code{rfd}, \code{wfd} trên \code{sbpipe0} rỗng (bài 9). &
+    1) Thử \code{poll(0)} khi rỗng, có dữ liệu, đầy, trống 32B ($<64$B).\newline
+    2) Tạo 3 thread ngủ \code{poll(3000ms)} chờ \code{POLLOUT}, \code{POLLIN}, \code{POLLHUP}. &
+    1) Trống 32B báo \code{POLLOUT} (\code{write(64)} $\to$ \code{-EAGAIN}, \code{write(32)} $\to$ 32).\newline
+    2) Cả 3 thread ngủ và tỉnh đúng sự kiện. \\ \hline
 
-    \textbf{TC11}                                                                                                                                                             & Cô lập \code{/dev/sbpipe0} và \code{/dev/sbpipe1}                             & Cả 2 thiết bị rỗng (bài \#10).                                &
-    Đổ đầy \code{sbpipe0} bằng 4096 byte \code{'0'}; ghi/đọc \code{"DEV1\_DATA"} ở \code{sbpipe1}; đọc cạn \code{sbpipe0}.                                                    &
-    \code{sbpipe1} hoạt động độc lập đúng 9B; \code{sbpipe0} giữ nguyên 4096 byte \code{'0'}.                                                                                                                                                                                                                                                                                                          \\ \hline
+    \textbf{TC11} & Cô lập \code{/dev/sbpipe0} và \code{/dev/sbpipe1} & Cả 2 thiết bị rỗng (bài 10). &
+    1) Đổ đầy \code{sbpipe0} bằng 4096 byte \code{'0'}.\newline
+    2) Ghi/đọc \code{"DEV1\_DATA"} ở \code{sbpipe1}; đọc cạn \code{sbpipe0}. &
+    1) \code{sbpipe1} hoạt động độc lập đúng 9B.\newline
+    2) \code{sbpipe0} giữ nguyên 4096 byte \code{'0'}. \\ \hline
 
-    \textbf{TC12}                                                                                                                                                             & Ghi nguyên tử $\le 64$B đồng thời không trộn                                  & \code{sbpipe0} rỗng, đồng bộ barrier (bài \#11).              &
-    4 thread ghi mỗi thread 1.000 gói 64B điền ký tự \code{'A'..'D'}. Luồng chính đọc từng khung 64B tới EOF.                                                                 &
-    Mọi khung đủ 64B đồng nhất 1 ký tự; đếm đúng 1.000 gói cho từng writer (tổng 4.000 gói).                                                                                                                                                                                                                                                                                                           \\ \hline
+    \textbf{TC12} & Ghi nguyên tử $\le 64$B đồng thời không trộn & \code{sbpipe0} rỗng, đồng bộ barrier (bài 11). &
+    4 thread ghi mỗi thread 1.000 gói 64B điền ký tự \code{'A'..'D'}. Luồng chính đọc từng khung 64B tới EOF. &
+    Mọi khung đủ 64B đồng nhất 1 ký tự; đếm đúng 1.000 gói cho từng writer (tổng 4.000 gói). \\ \hline
 
-    \textbf{TC13}                                                                                                                                                             & \code{rmmod} từ chối khi đang mở \& dọn sạch                                  & Module đang nạp (\code{STEP 3, 5}).                           &
-    Mở giữ \code{exec 3< /dev/sbpipe0}, chạy \code{rmmod}; đóng fd 3, chạy \code{rmmod} và kiểm tra hệ thống.                                                                 &
-    Lần 1 \code{rmmod} thất bại; lần 2 thành công và sạch khỏi \code{lsmod}, \code{/dev/sbpipe*}, \code{/sys/class}, \code{/proc/devices}.                                                                                                                                                                                                                                                             \\ \hline
+    \textbf{TC13} & \code{rmmod} từ chối khi đang mở \& dọn sạch & Module đang nạp (\code{STEP 3, 5}). &
+    1) Mở giữ \code{exec 3< /dev/sbpipe0}, chạy \code{rmmod}.\newline
+    2) Đóng fd 3, chạy \code{rmmod} và kiểm tra hệ thống. &
+    1) Lần 1 \code{rmmod} bị từ chối.\newline
+    2) Lần 2 gỡ sạch khỏi \code{lsmod}, \code{/dev/sbpipe*}, \code{/sys/class}, \code{/proc/devices}. \\ \hline
 
-    \textbf{TC14}                                                                                                                                                             & Stress 4W+4R (60s + 15s lẻ); \code{dmesg} sạch                                & QEMU 4 vCPU, bật \code{lockdep} (\code{STEP 4a, 4b, 6}).      &
-    Chạy \code{stress\_sbpipe} 60s ở \code{cap=4096} và 15s ở \code{cap=1000} ($1000 \bmod 64 = 40$), gỡ module và quét \code{dmesg}.                                         &
-    Cả 2 phiên \code{errors==0}, 4 writer đều \code{TX==RX}, \code{sum\_ok=YES}, \code{xor\_ok=YES}; \code{dmesg} sạch 0 BUG/WARNING/lockdep.                                                                                                                                                                                                                                                          \\ \hline
+    \textbf{TC14} & Stress 4W+4R (60s + 15s lẻ); \code{dmesg} sạch & QEMU 4 vCPU, bật \code{lockdep} (\code{STEP 4a, 4b, 6}). &
+    1) Chạy \code{stress\_sbpipe} 60s ở \code{cap=4096} và 15s ở \code{cap=1000} ($1000 \bmod 64 = 40$).\newline
+    2) Gỡ module và quét \code{dmesg}. &
+    1) Cả 2 phiên \code{errors==0}, 4 writer đều \code{TX==RX}, \code{sum\_ok=YES}, \code{xor\_ok=YES}.\newline
+    2) \code{dmesg} sạch 0 BUG/WARNING/lockdep. \\ \hline
 
-    \textbf{TC15}                                                                                                                                                             & Phát hiện lỗi thật (tiêm lỗi kịch bản A \& B)                                 & Nạp bản lỗi nhánh \code{fault-injection}.                     &
-    15A: Bỏ \code{mutex}, chạy \code{test\_sbpipe} \& \code{stress\_sbpipe} 10s. 15B: Giữ \code{spinlock} qua \code{copy\_to\_user}, chạy \code{run\_tests.sh 2}.             &
-    15A: TC12 FAIL dòng 922, TC14 bắt 144 lỗi \& treo EOF. 15B: \code{STEP 6} bắt \code{BUG} atomic sleep \& \code{lockdep} (mã thoát 1).                                                                                                                                                                                                                                                              \\
+    \textbf{TC15} & Phát hiện lỗi thật (tiêm lỗi kịch bản A \& B) & Nạp bản lỗi nhánh \code{fault-injection}. &
+    15A) Bỏ \code{mutex}, chạy \code{test\_sbpipe} \& \code{stress\_sbpipe} 10s.\newline
+    15B) Giữ \code{spinlock} qua \code{copy\_to\_user}, chạy \code{run\_tests.sh 2}. &
+    15A) TC12 FAIL dòng 922, TC14 bắt 144 lỗi \& treo EOF.\newline
+    15B) \code{STEP 6} bắt \code{BUG} atomic sleep \& \code{lockdep} (mã thoát 1). \\
   \end{longtable}
 }
 
@@ -533,9 +559,9 @@ Bộ kiểm thử gồm 15 kịch bản (TC01--TC15) bao phủ toàn bộ đặc
         \rowcolor{tblhead}
         \textbf{Yêu cầu trong bản đặc tả kỹ thuật}                                                                                 & \textbf{Test Case kiểm tra} \\
         \hline
-        Cấu trúc \#1--\#3: Module \code{sbpipe.ko}, tự tạo \code{/dev/sbpipe0..1}, \code{capacity} mặc định 4096, trạng thái riêng & TC01, TC11                  \\
+        Cấu trúc 1--3: Module \code{sbpipe.ko}, tự tạo \code{/dev/sbpipe0..1}, \code{capacity} mặc định 4096, trạng thái riêng     & TC01, TC11                  \\
         \hline
-        Cấu trúc \#4: \code{open()} gọi \code{stream\_open()}, \code{lseek()} trả về lỗi \code{ESPIPE}                             & TC03                        \\
+        Cấu trúc 4: \code{open()} gọi \code{stream\_open()}, \code{lseek()} trả về lỗi \code{ESPIPE}                               & TC03                        \\
         \hline
         \code{read()} khi có dữ liệu: trả tối đa số byte yêu cầu, byte cũ nhất trước, xóa khỏi buffer                              & TC02                        \\
         \hline
@@ -555,7 +581,7 @@ Bộ kiểm thử gồm 15 kịch bản (TC01--TC15) bao phủ toàn bộ đặc
         \hline
         \code{rmmod}: còn file đang mở bị từ chối; sau khi đóng hết file, gỡ module không để lại gì                                & TC13                        \\
         \hline
-        Tính đúng đắn \#1--\#3: đồng thời mỗi byte đọc đúng 1 lần; không ngủ sai khóa; \code{dmesg} sạch                           & TC12, TC14, TC15B           \\
+        Tính đúng đắn 1--3: đồng thời mỗi byte đọc đúng 1 lần; không ngủ sai khóa; \code{dmesg} sạch                               & TC12, TC14, TC15B           \\
         \hline
         Yêu cầu kiểm thử: stress $\ge$ 4W+4R ($\ge$ 60s) và phát hiện lỗi thật trên bản driver cố ý lỗi                            & TC14, TC15A, TC15B          \\
         \hline
@@ -651,7 +677,7 @@ Khi thực thi \code{\textasciitilde/run\_tests.sh 60} trên máy ảo QEMU ARM6
 \begin{subbody}
   \hspace*{\parindent}\textbf{Hiện tượng quan sát và cách truy vết dòng mã lỗi:} Khi thay \code{mutex\_lock}, \code{mutex\_lock\_interruptible} và \code{mutex\_unlock} bằng hàm rỗng (\code{fi\_nop\_lock}, commit \code{254ac9d}) và thực thi trên QEMU 4 vCPU:
   \begin{itemize}
-    \item \textbf{TC12 (\code{test\_sbpipe} bài \#11):} Toàn bộ 10 bài kiểm thử đơn luồng và ca biên đầu đều đạt, nhưng thất bại ngay ở bài đa luồng \#11 tại \code{tests/test\_sbpipe.c:922} (\code{[FAIL] no byte interleaving inside 64B frame (line 922)}, tổng kết \code{10 PASSED, 1 FAILED}). Đối chiếu sang \code{driver/sbpipe.c} (commit \code{254ac9d}), vị trí gây đan xen byte nằm tại \code{sbpipe\_ring\_push()} (dòng 43--52): khi không giữ \code{dev->lock}, nhiều luồng ghi cùng đọc một giá trị \code{dev->tail} cũ và chép đè mảng \code{dev->buf}.
+    \item \textbf{TC12 (\code{test\_sbpipe} bài 11):} Toàn bộ 10 bài kiểm thử đơn luồng và ca biên đầu đều đạt, nhưng thất bại ngay ở bài đa luồng 11 tại \code{tests/test\_sbpipe.c:922} (\code{[FAIL] no byte interleaving inside 64B frame (line 922)}, tổng kết \code{10 PASSED, 1 FAILED}). Đối chiếu sang \code{driver/sbpipe.c} (commit \code{254ac9d}), vị trí gây đan xen byte nằm tại \code{sbpipe\_ring\_push()} (dòng 43--52): khi không giữ \code{dev->lock}, nhiều luồng ghi cùng đọc một giá trị \code{dev->tail} cũ và chép đè mảng \code{dev->buf}.
     \item \textbf{TC14 (\code{stress\_sbpipe} 10 giây):} Thất bại với 144 lỗi (Bảng~\ref{tab:finolock}), phơi bày ba cơ chế lỗi đồng thời:
           \begin{enumerate}
             \item \textbf{Đan xen làm rách khung tin (140 lỗi):} Luồng đọc phát hiện \code{ret=-1} (sai \code{magic}) và \code{ret=-3} (sai mã kiểm tra FNV-1a) khi hai phép \code{memcpy} trong \code{sbpipe\_ring\_push()} (dòng 43--52) hoặc thao tác \code{copy\_to\_user()} tại \code{sbpipe\_read()} (dòng 141--142) cắt ngang nhau giữa khung 64B.

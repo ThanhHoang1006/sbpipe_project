@@ -113,7 +113,7 @@ make -C ~/sbpipe-project/tests clean
 ### Đối chứng Fault Injection (`fault-injection`)
 
 * **Kịch bản A — Vô hiệu hóa `mutex` (`254ac9d`, `logs/fi_nolock_*.log`):**
-  * `test_sbpipe`: `10 PASSED, 1 FAILED` — toàn bộ 10 bài đầu đạt, chỉ lỗi duy nhất bài đa luồng #11 (`Atomic <=64B concurrent writes`, báo `[FAIL] no byte interleaving inside 64B frame (line 922)` do đan xen byte trong khung 64B).
+  * `test_sbpipe`: `10 PASSED, 1 FAILED` — toàn bộ 10 bài đầu đạt, chỉ lỗi duy nhất bài đa luồng 11 (`Atomic <=64B concurrent writes`, báo `[FAIL] no byte interleaving inside 64B frame (line 922)` do đan xen byte trong khung 64B).
   * `stress_sbpipe` (10s): `errors=144` (gồm `140` gói hỏng/xen kẽ `ret=-1` / `ret=-3` sai magic & checksum FNV-1a, cộng `4` luồng reader bị treo khi kết thúc `err=110` / `ETIMEDOUT`), `48.96 MB` trong `13.03s` (`3.76 MB/s`), và lệch số gói nghiêm trọng ở cả 4 writer:
 
 | Writer | TX (packets) | RX (packets) | Chênh lệch (RX − TX) | `sum_ok` | `xor_ok` |
